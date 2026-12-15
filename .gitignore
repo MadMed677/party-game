@@ -3,3 +3,4 @@ dist
 *.log
 tests/screenshots
 .firebase
+*.tsbuildinfo
