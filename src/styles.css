@@ -748,10 +748,14 @@ textarea {
   align-items: center;
   gap: 0.4em;
 }
+.phase.end {
+  gap: 1.2vh;
+  justify-content: flex-start;
+}
 .end .winner > .avatar.lg {
-  width: 16vh;
-  height: 16vh;
-  font-size: 11vh;
+  width: 12vh;
+  height: 12vh;
+  font-size: 8vh;
   animation: wobble 2s ease-in-out infinite;
 }
 .end h1 {

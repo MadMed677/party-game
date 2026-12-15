@@ -417,3 +417,34 @@
   border-radius: 10px;
   padding: 6px 10px;
 }
+[data-theme='brutal'] .place,
+[data-theme='brutal'] .big-number,
+[data-theme='brutal'] .jinx {
+  color: #111;
+  text-shadow: 4px 4px 0 var(--accent);
+}
+[data-theme='brutal'] .score-row {
+  background: #fff;
+  border: 3px solid #111;
+  border-radius: 12px;
+  box-shadow: 4px 4px 0 #111;
+  padding: 0.35em 0.8em;
+}
+[data-theme='brutal'] .score-row:first-child {
+  background: var(--accent);
+}
+[data-theme='brutal'] .scoreboard {
+  gap: 0.8em;
+}
+[data-theme='brutal'] .end .score-row {
+  padding: 0.2em 0.8em;
+}
+[data-theme='brutal'] .mini-row:first-child {
+  background: var(--accent);
+}
+[data-theme='brutal'] .bar {
+  background: #fff;
+}
+[data-theme='brutal'] .end .scoreboard {
+  gap: 0.5em;
+}
