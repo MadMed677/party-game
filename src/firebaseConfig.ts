@@ -5,7 +5,7 @@ export const firebaseConfig = {
   apiKey: 'AIzaSyC8Rk9sxL89f8nmcF1IHKOfx6kfq5ahQqc',
   authDomain: 'party-game-f95a5.firebaseapp.com',
   // Адрес Realtime Database: Firebase Console → Realtime Database → вкладка Data, сверху ссылка.
-  databaseURL: 'TODO',
+  databaseURL: 'https://party-game-f95a5-default-rtdb.asia-southeast1.firebasedatabase.app',
   projectId: 'party-game-f95a5',
   storageBucket: 'party-game-f95a5.firebasestorage.app',
   messagingSenderId: '1083559916863',
