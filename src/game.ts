@@ -1,0 +1,405 @@
+// Логика ведущего. Её выполняет только вкладка ТВ: функции получают текущее состояние комнаты
+// и возвращают изменения для одного атомарного update() в Realtime Database.
+import { AUTO_ANSWERS, CUSTOM_PROMPTS, FINAL_PROMPTS, PROMPTS } from './prompts';
+import type { DuelResult, FinalResult, GameState, Prompt, Room, RoundData } from './types';
+
+export const MIN_PLAYERS = 3;
+export const MAX_PLAYERS = 10;
+export const ANSWER_MAX = 80;
+export const REGULAR_ROUNDS = 2;
+export const FINAL_ROUND = REGULAR_ROUNDS + 1;
+export const FINAL_VOTES = 3;
+
+/** Длительность фаз, секунды. */
+export const TIMES = {
+  answer: 90,
+  finalAnswer: 75,
+  vote: 25,
+  finalVote: 35,
+  reveal: 8,
+  finalReveal: 14,
+  scores: 9,
+};
+
+/** Очки: за все голоса в дуэли (делятся пропорционально), бонус за единогласие, за голос в финале. */
+export const POINTS = { duel: 1000, bonus: 250, finalVote: 400 };
+
+export type Updates = Record<string, unknown>;
+
+export const roundKey = (round: number) => `r${round}`;
+export const isFinal = (state: GameState) => state.round === FINAL_ROUND;
+
+function shuffle<T>(arr: T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+
+export function playerIds(room: Room): string[] {
+  return Object.entries(room.players ?? {})
+    .sort((a, b) => a[1].joinedAt - b[1].joinedAt)
+    .map(([uid]) => uid);
+}
+
+export function onlineIds(room: Room): string[] {
+  return playerIds(room).filter((uid) => room.presence?.[uid]);
+}
+
+/** VIP — тот, кто зашёл первым из тех, кто сейчас в сети: он может стартовать игру с телефона. */
+export function vipId(room: Room): string | undefined {
+  return onlineIds(room)[0] ?? playerIds(room)[0];
+}
+
+export function initialState(): GameState {
+  return { phase: 'lobby', round: 0, rk: '', deadline: 0, duel: 0, pid: '', game: 1 };
+}
+
+function secs(room: Room, s: number, now: number): number {
+  return now + Math.round(s * 1000 * (room.speed ?? 1));
+}
+
+// ——— Задания ———
+
+interface DeckCard {
+  key: string;
+  text: string;
+}
+
+function deck(room: Room, final: boolean): DeckCard[] {
+  const used = room.used ?? {};
+  const cards: DeckCard[] = final
+    ? FINAL_PROMPTS.map((text, i) => ({ key: `f${i}`, text }))
+    : [
+        ...CUSTOM_PROMPTS.map((text, i) => ({ key: `c${i}`, text })),
+        ...PROMPTS.map((text, i) => ({ key: `p${i}`, text })),
+      ];
+  let fresh = cards.filter((c) => !used[c.key]);
+  if (fresh.length < (final ? 1 : MAX_PLAYERS)) fresh = cards; // всё сыграно — начинаем колоду заново
+  // Свои шутки идут первыми (в случайном порядке), потом остальные.
+  const custom = shuffle(fresh.filter((c) => c.key.startsWith('c')));
+  const rest = shuffle(fresh.filter((c) => !c.key.startsWith('c')));
+  return [...custom, ...rest];
+}
+
+function fillName(text: string, room: Room, exclude: string[]): string {
+  if (!text.includes('{name}')) return text;
+  const ids = playerIds(room);
+  const candidates = ids.filter((id) => !exclude.includes(id));
+  const uid = pick(candidates.length ? candidates : ids);
+  return text.split('{name}').join(room.players?.[uid]?.name ?? 'кто-то');
+}
+
+// ——— Переходы ———
+
+function startRound(room: Room, round: number, now: number, base: Updates = {}): Updates {
+  const rk = roundKey(round);
+  const ids = shuffle(onlineIds(room));
+  const prompts: Record<string, Prompt> = {};
+  const used: Updates = {};
+  const cards = deck(room, false);
+  // Каждый игрок получает 2 задания, каждое задание — ровно двум игрокам (i и i+1 по кругу).
+  ids.forEach((a, i) => {
+    const b = ids[(i + 1) % ids.length];
+    const card = cards[i];
+    prompts[`p${i}`] = { text: fillName(card.text, room, [a, b]), a, b };
+    used[`used/${card.key}`] = true;
+  });
+  const order = shuffle(Object.keys(prompts));
+  const data: RoundData = { prompts, order, authors: ids };
+  return {
+    ...base,
+    ...used,
+    [`rounds/${rk}`]: data,
+    state: { ...room.state, phase: 'answer', round, rk, deadline: secs(room, TIMES.answer, now), duel: 0, pid: '' },
+  };
+}
+
+function startFinal(room: Room, now: number): Updates {
+  const rk = roundKey(FINAL_ROUND);
+  const ids = onlineIds(room);
+  const card = deck(room, true)[0];
+  const data: RoundData = {
+    prompts: { final: { text: fillName(card.text, room, []) } },
+    order: ['final'],
+    authors: ids,
+  };
+  return {
+    [`used/${card.key}`]: true,
+    [`rounds/${rk}`]: data,
+    state: {
+      ...room.state,
+      phase: 'answer',
+      round: FINAL_ROUND,
+      rk,
+      deadline: secs(room, TIMES.finalAnswer, now),
+      duel: 0,
+      pid: '',
+    },
+  };
+}
+
+export function startGame(room: Room, now: number): Updates {
+  const scores: Record<string, number> = {};
+  for (const uid of playerIds(room)) scores[uid] = 0;
+  const clear: Updates = {};
+  for (let r = 2; r <= FINAL_ROUND; r++) clear[`rounds/${roundKey(r)}`] = null;
+  return startRound(room, 1, now, { scores, ...clear, control: null });
+}
+
+/** «Ещё партию»: игроки остаются, очки и раунды обнуляются. */
+export function resetToLobby(room: Room): Updates {
+  return {
+    rounds: null,
+    scores: null,
+    control: null,
+    state: { ...initialState(), game: (room.state.game ?? 1) + 1 },
+  };
+}
+
+/** Кто должен ответить на задание. */
+export function promptAuthors(rd: RoundData, pid: string): string[] {
+  const p = rd.prompts[pid];
+  if (p?.a && p?.b) return [p.a, p.b];
+  return rd.authors ?? [];
+}
+
+function allAnswered(rd: RoundData): boolean {
+  return Object.keys(rd.prompts).every((pid) =>
+    promptAuthors(rd, pid).every((uid) => rd.answers?.[pid]?.[uid]?.text),
+  );
+}
+
+const normalize = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** Голосуют все в сети, кроме авторов дуэли. */
+export function duelVoters(room: Room, rd: RoundData, pid: string): string[] {
+  const authors = promptAuthors(rd, pid);
+  return onlineIds(room).filter((uid) => !authors.includes(uid));
+}
+
+/** Сколько голосов в финале у игрока: не больше, чем есть чужих ответов. */
+export function finalVoteLimit(rd: RoundData, uid: string): number {
+  const others = Object.keys(rd.answers?.final ?? {}).filter((a) => a !== uid).length;
+  return Math.min(FINAL_VOTES, others);
+}
+
+function isJinx(rd: RoundData, pid: string): boolean {
+  const p = rd.prompts[pid];
+  const a = rd.answers?.[pid]?.[p.a!];
+  const b = rd.answers?.[pid]?.[p.b!];
+  if (!a || !b || a.auto || b.auto) return false;
+  return normalize(a.text) !== '' && normalize(a.text) === normalize(b.text);
+}
+
+/** Переход к дуэли номер duel (или к результатам, если дуэли кончились). */
+function gotoDuel(room: Room, rd: RoundData, duel: number, now: number): Updates {
+  const pid = rd.order[duel];
+  const state = room.state;
+  if (isJinx(rd, pid)) {
+    const result: DuelResult = { votesA: 0, votesB: 0, pointsA: 0, pointsB: 0, jinx: true };
+    return {
+      [`rounds/${state.rk}/results/${pid}`]: result,
+      state: { ...state, phase: 'reveal', duel, pid, deadline: secs(room, TIMES.reveal, now) },
+    };
+  }
+  return {
+    state: { ...state, phase: 'vote', duel, pid, deadline: secs(room, TIMES.vote, now) },
+  };
+}
+
+function finishAnswers(room: Room, rd: RoundData, now: number): Updates {
+  const state = room.state;
+  const updates: Updates = {};
+  // Кто не успел — получает смешной автоответ.
+  const autos = shuffle(AUTO_ANSWERS);
+  let n = 0;
+  const answers: Record<string, Record<string, { text: string; auto?: boolean }>> = {};
+  for (const pid of Object.keys(rd.prompts)) {
+    answers[pid] = { ...(rd.answers?.[pid] ?? {}) };
+    for (const uid of promptAuthors(rd, pid)) {
+      if (!answers[pid][uid]?.text) {
+        const auto = { text: autos[n++ % autos.length], auto: true };
+        answers[pid][uid] = auto;
+        updates[`rounds/${state.rk}/answers/${pid}/${uid}`] = auto;
+      }
+    }
+  }
+  const filled: RoundData = { ...rd, answers };
+  if (isFinal(state)) {
+    return {
+      ...updates,
+      state: { ...state, phase: 'vote', pid: 'final', duel: 0, deadline: secs(room, TIMES.finalVote, now) },
+    };
+  }
+  return { ...updates, ...gotoDuel(room, filled, 0, now) };
+}
+
+function finishDuel(room: Room, rd: RoundData, now: number): Updates {
+  const state = room.state;
+  const pid = state.pid;
+  const p = rd.prompts[pid];
+  const votes = rd.votes?.[pid] ?? {};
+  let votesA = 0;
+  let votesB = 0;
+  for (const target of Object.values(votes)) {
+    if (target === p.a) votesA++;
+    else if (target === p.b) votesB++;
+  }
+  const total = votesA + votesB;
+  const mult = state.round;
+  const result: DuelResult = {
+    votesA,
+    votesB,
+    pointsA: total ? Math.round((POINTS.duel * votesA) / total) * mult : 0,
+    pointsB: total ? Math.round((POINTS.duel * votesB) / total) * mult : 0,
+  };
+  if (total >= 2 && votesA === total) result.bonus = 'a';
+  if (total >= 2 && votesB === total) result.bonus = 'b';
+  if (result.bonus === 'a') result.pointsA += POINTS.bonus * mult;
+  if (result.bonus === 'b') result.pointsB += POINTS.bonus * mult;
+
+  return {
+    [`rounds/${state.rk}/results/${pid}`]: result,
+    [`scores/${p.a}`]: (room.scores?.[p.a!] ?? 0) + result.pointsA,
+    [`scores/${p.b}`]: (room.scores?.[p.b!] ?? 0) + result.pointsB,
+    state: { ...state, phase: 'reveal', deadline: secs(room, TIMES.reveal, now) },
+  };
+}
+
+function finishFinal(room: Room, rd: RoundData, now: number): Updates {
+  const state = room.state;
+  const votes: Record<string, number> = {};
+  const points: Record<string, number> = {};
+  for (const uid of Object.keys(rd.answers?.final ?? {})) votes[uid] = 0;
+  for (const [voter, targets] of Object.entries(rd.votes?.final ?? {})) {
+    if (typeof targets !== 'object') continue;
+    const chosen = Object.keys(targets)
+      .filter((t) => targets[t] && t !== voter && t in votes)
+      .slice(0, FINAL_VOTES);
+    for (const t of chosen) votes[t]++;
+  }
+  const updates: Updates = {};
+  for (const [uid, v] of Object.entries(votes)) {
+    points[uid] = v * POINTS.finalVote;
+    updates[`scores/${uid}`] = (room.scores?.[uid] ?? 0) + points[uid];
+  }
+  const final: FinalResult = { votes, points };
+  return {
+    ...updates,
+    [`rounds/${state.rk}/final`]: final,
+    state: { ...state, phase: 'reveal', deadline: secs(room, TIMES.finalReveal, now) },
+  };
+}
+
+/**
+ * Один «тик» ведущего: если пора — возвращает изменения для перехода к следующей фазе.
+ * Вызывается несколько раз в секунду; если ничего делать не надо — возвращает null.
+ */
+export function nextStep(room: Room, now: number): Updates | null {
+  const state = room.state;
+  const control = room.control;
+  const timeUp = state.deadline > 0 && now >= state.deadline;
+
+  switch (state.phase) {
+    case 'lobby': {
+      if (control?.action === 'start') {
+        if (onlineIds(room).length >= MIN_PLAYERS) return startGame(room, now);
+        return { control: null };
+      }
+      if (control) return { control: null };
+      return null;
+    }
+    case 'end': {
+      if (control?.action === 'again') return resetToLobby(room);
+      if (control) return { control: null };
+      return null;
+    }
+  }
+
+  if (control) return { control: null };
+  const rd = room.rounds?.[state.rk];
+  if (!rd) return { state: initialState() }; // данные раунда пропали — назад в лобби
+
+  switch (state.phase) {
+    case 'answer':
+      if (timeUp || allAnswered(rd)) return finishAnswers(room, rd, now);
+      return null;
+
+    case 'vote': {
+      if (isFinal(state)) {
+        const voters = onlineIds(room);
+        const done = voters.every((uid) => {
+          const v = rd.votes?.final?.[uid];
+          const count = v && typeof v === 'object' ? Object.values(v).filter(Boolean).length : 0;
+          return count >= finalVoteLimit(rd, uid);
+        });
+        if (timeUp || done) return finishFinal(room, rd, now);
+        return null;
+      }
+      const voters = duelVoters(room, rd, state.pid);
+      const done = voters.length > 0 && voters.every((uid) => rd.votes?.[state.pid]?.[uid]);
+      if (timeUp || done) return finishDuel(room, rd, now);
+      return null;
+    }
+
+    case 'reveal':
+      if (!timeUp) return null;
+      if (isFinal(state)) return { state: { ...state, phase: 'end', deadline: 0 } };
+      if (state.duel + 1 < rd.order.length) return gotoDuel(room, rd, state.duel + 1, now);
+      return { state: { ...state, phase: 'scores', deadline: secs(room, TIMES.scores, now) } };
+
+    case 'scores':
+      if (!timeUp) return null;
+      if (state.round < REGULAR_ROUNDS) return startRound(room, state.round + 1, now);
+      return startFinal(room, now);
+  }
+  return null;
+}
+
+/** Кнопка «Дальше» на ТВ: закончить текущую фазу прямо сейчас. */
+export function skipPhase(room: Room, now: number): Updates | null {
+  if (room.state.deadline <= 0) return null;
+  return nextStep({ ...room, state: { ...room.state, deadline: now } }, now);
+}
+
+/** Очки, набранные в раунде (для таблицы после раунда). */
+export function roundGains(room: Room, round: number): Record<string, number> {
+  const rd = room.rounds?.[roundKey(round)];
+  const gains: Record<string, number> = {};
+  if (!rd) return gains;
+  if (round === FINAL_ROUND) return { ...(rd.final?.points ?? {}) };
+  for (const [pid, r] of Object.entries(rd.results ?? {})) {
+    const p = rd.prompts[pid];
+    gains[p.a!] = (gains[p.a!] ?? 0) + r.pointsA;
+    gains[p.b!] = (gains[p.b!] ?? 0) + r.pointsB;
+  }
+  return gains;
+}
+
+/** Игроки по убыванию очков. */
+export function leaderboard(room: Room): { uid: string; score: number }[] {
+  return playerIds(room)
+    .map((uid) => ({ uid, score: room.scores?.[uid] ?? 0 }))
+    .sort((a, b) => b.score - a.score);
+}
+
+/** Мои задания в текущем раунде (обычный раунд — два, финал — одно). */
+export function myPrompts(room: Room, uid: string): string[] {
+  const rd = room.rounds?.[room.state.rk];
+  if (!rd) return [];
+  return Object.keys(rd.prompts).filter((pid) => promptAuthors(rd, pid).includes(uid));
+}
+
+/** Свободный код комнаты из 4 цифр. */
+export function randomCode(): string {
+  return String(Math.floor(1000 + Math.random() * 9000));
+}

@@ -1,0 +1,439 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ref, remove, serverTimestamp, set } from 'firebase/database';
+import { db, errorText, trackPresence } from '../firebase';
+import { useRoom, useUser } from '../hooks';
+import {
+  ANSWER_MAX,
+  FINAL_ROUND,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  finalVoteLimit,
+  isFinal,
+  leaderboard,
+  myPrompts,
+  onlineIds,
+  promptAuthors,
+  roundGains,
+  vipId,
+} from '../game';
+import { AVATARS, Avatar, Logo, PlayerChip, Timer, plural } from '../components';
+import { go } from '../App';
+import { stableOrder } from './Tv';
+import type { Room, RoundData } from '../types';
+
+const NAME_KEY = 'party-name';
+const AVATAR_KEY = 'party-avatar';
+
+export default function Player({ code }: { code: string }) {
+  const { user, error: authError } = useUser();
+  const { room, error: roomError } = useRoom(code, !!user);
+  const uid = user?.uid ?? '';
+  const me = room?.players?.[uid];
+  const joined = !!me;
+
+  // «В сети», пока открыта вкладка.
+  useEffect(() => {
+    if (!joined) return;
+    return trackPresence(code, uid);
+  }, [joined, code, uid]);
+
+  // Телефон вибрирует при смене фазы — можно не смотреть в экран.
+  const phaseKey = room ? `${room.state.phase}:${room.state.round}:${room.state.duel}` : '';
+  const prevKey = useRef(phaseKey);
+  useEffect(() => {
+    if (prevKey.current && phaseKey !== prevKey.current && joined) navigator.vibrate?.(80);
+    prevKey.current = phaseKey;
+  }, [phaseKey, joined]);
+
+  if (authError || roomError) return <Message title="Упс" text={authError || roomError} />;
+  if (!user || room === undefined) return <div className="screen center muted">Загрузка…</div>;
+  if (room === null) return <Message title={`Комнаты ${code} нет`} text="Проверь код на экране телевизора." />;
+  if (!me) return <JoinForm room={room} code={code} uid={uid} />;
+
+  const s = room.state;
+  const score = room.scores?.[uid] ?? 0;
+  return (
+    <div className="screen phone">
+      <header className="phone-header">
+        <Avatar player={me} />
+        <span className="phone-name">{me.name}</span>
+        <span className="spacer" />
+        {s.phase !== 'lobby' && <span className="phone-score">{score} оч.</span>}
+        {s.deadline > 0 && <Timer deadline={s.deadline} />}
+      </header>
+      <main className="phone-main">
+        {s.phase === 'lobby' && <PhoneLobby room={room} code={code} uid={uid} />}
+        {s.phase === 'answer' && <PhoneAnswer key={s.rk + s.game} room={room} code={code} uid={uid} />}
+        {s.phase === 'vote' && !isFinal(s) && <PhoneVote key={s.pid + s.rk + s.game} room={room} code={code} uid={uid} />}
+        {s.phase === 'vote' && isFinal(s) && <PhoneFinalVote key={s.game} room={room} code={code} uid={uid} />}
+        {s.phase === 'reveal' && <PhoneReveal room={room} uid={uid} />}
+        {(s.phase === 'scores' || s.phase === 'end') && <PhoneScores room={room} code={code} uid={uid} />}
+      </main>
+    </div>
+  );
+}
+
+function Message({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="screen center">
+      <div className="card">
+        <h2>{title}</h2>
+        <p>{text}</p>
+        <button className="btn" onClick={() => go('')}>
+          На главную
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ——— Вход ———
+
+function JoinForm({ room, code, uid }: { room: Room; code: string; uid: string }) {
+  const taken = new Set(Object.values(room.players ?? {}).map((p) => p.avatar));
+  const [name, setName] = useState(localStorage.getItem(NAME_KEY) ?? '');
+  const [avatar, setAvatar] = useState(() => {
+    const saved = localStorage.getItem(AVATAR_KEY);
+    if (saved && !taken.has(saved)) return saved;
+    return AVATARS.find((a) => !taken.has(a)) ?? AVATARS[0];
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const full = Object.keys(room.players ?? {}).length >= MAX_PLAYERS;
+
+  async function join(e: React.FormEvent) {
+    e.preventDefault();
+    const n = name.trim().slice(0, 16);
+    if (!n) return;
+    setBusy(true);
+    setError('');
+    try {
+      localStorage.setItem(NAME_KEY, n);
+      localStorage.setItem(AVATAR_KEY, avatar);
+      await set(ref(db, `rooms/${code}/players/${uid}`), { name: n, avatar, joinedAt: serverTimestamp() });
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
+
+  if (full) return <Message title="Комната заполнена" text={`В игре уже ${MAX_PLAYERS} человек.`} />;
+
+  return (
+    <div className="screen phone">
+      <form className="join-form" onSubmit={join}>
+        <Logo small />
+        <p className="muted">Комната {code}</p>
+        {room.state.phase !== 'lobby' && <p className="note">Игра уже идёт — ты сможешь голосовать, а задания получишь со следующего раунда.</p>}
+        <label className="field">
+          <span>Как тебя зовут?</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={16} placeholder="Имя" autoFocus />
+        </label>
+        <div className="field">
+          <span>Выбери аватарку</span>
+          <div className="avatar-picker">
+            {AVATARS.map((a) => (
+              <button
+                type="button"
+                key={a}
+                className={`avatar-option${a === avatar ? ' selected' : ''}`}
+                disabled={taken.has(a)}
+                onClick={() => setAvatar(a)}
+              >
+                {a}
+              </button>
+            ))}
+          </div>
+        </div>
+        <button className="btn primary big" disabled={!name.trim() || busy}>
+          Играть!
+        </button>
+        {error && <p className="error">{error}</p>}
+      </form>
+    </div>
+  );
+}
+
+// ——— Лобби ———
+
+function PhoneLobby({ room, code, uid }: { room: Room; code: string; uid: string }) {
+  const isVip = vipId(room) === uid;
+  const online = onlineIds(room);
+  const [error, setError] = useState('');
+  async function start() {
+    try {
+      await set(ref(db, `rooms/${code}/control`), { action: 'start', by: uid });
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+  return (
+    <div className="phone-center">
+      <h2>Ты в игре! 🎉</h2>
+      <p className="muted">Смотри на телевизор. Ждём остальных…</p>
+      <div className="status-row">
+        {online.map((id) => (
+          <PlayerChip key={id} player={room.players?.[id]} />
+        ))}
+      </div>
+      {isVip && (
+        <>
+          <p className="note">Ты VIP — можешь начать игру, когда все соберутся.</p>
+          <button className="btn primary big" disabled={online.length < MIN_PLAYERS} onClick={start}>
+            {online.length < MIN_PLAYERS ? `Нужно минимум ${MIN_PLAYERS} игрока` : 'Все в сборе — поехали! 🚀'}
+          </button>
+        </>
+      )}
+      {error && <p className="error">{error}</p>}
+      <button className="btn ghost small" onClick={() => remove(ref(db, `rooms/${code}/players/${uid}`)).then(() => go(''))}>
+        Выйти из комнаты
+      </button>
+    </div>
+  );
+}
+
+// ——— Ответы ———
+
+function PhoneAnswer({ room, code, uid }: { room: Room; code: string; uid: string }) {
+  const s = room.state;
+  const rd = room.rounds?.[s.rk];
+  const mine = rd ? myPrompts(room, uid) : [];
+  const pending = mine.filter((pid) => !rd?.answers?.[pid]?.[uid]?.text);
+  const current = pending[0];
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  if (!rd) return null;
+  if (mine.length === 0)
+    return (
+      <div className="phone-center">
+        <h2>Ты зритель в этом раунде 🍿</h2>
+        <p className="muted">Задания получишь в следующем, а пока — готовься голосовать.</p>
+      </div>
+    );
+  if (!current)
+    return (
+      <div className="phone-center">
+        <h2>Готово! ✅</h2>
+        <p className="muted">Ждём, пока допишут остальные.</p>
+      </div>
+    );
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const t = text.trim().replace(/\s+/g, ' ').slice(0, ANSWER_MAX);
+    if (!t) return;
+    setBusy(true);
+    setError('');
+    try {
+      await set(ref(db, `rooms/${code}/rounds/${s.rk}/answers/${current}/${uid}`), { text: t });
+      setText('');
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const idx = mine.indexOf(current) + 1;
+  return (
+    <form className="answer-form" onSubmit={submit}>
+      {!isFinal(s) && (
+        <div className="muted">
+          Задание {idx} из {mine.length}
+        </div>
+      )}
+      {isFinal(s) && <div className="round-label">ФИНАЛ</div>}
+      <div className="prompt-card">{rd.prompts[current].text}</div>
+      <textarea
+        key={current}
+        value={text}
+        onChange={(e) => setText(e.target.value.slice(0, ANSWER_MAX))}
+        placeholder="Твой смешной ответ…"
+        maxLength={ANSWER_MAX}
+        rows={3}
+        autoFocus
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            (e.currentTarget.form as HTMLFormElement).requestSubmit();
+          }
+        }}
+      />
+      <div className="answer-footer">
+        <span className="muted">
+          {text.length}/{ANSWER_MAX}
+        </span>
+        <button className="btn primary" disabled={!text.trim() || busy}>
+          Отправить
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
+    </form>
+  );
+}
+
+// ——— Голосование ———
+
+function PhoneVote({ room, code, uid }: { room: Room; code: string; uid: string }) {
+  const s = room.state;
+  const rd = room.rounds?.[s.rk] as RoundData;
+  const p = rd.prompts[s.pid];
+  const myVote = rd.votes?.[s.pid]?.[uid];
+  const [error, setError] = useState('');
+
+  if (promptAuthors(rd, s.pid).includes(uid))
+    return (
+      <div className="phone-center">
+        <h2>Это твоя дуэль! 😏</h2>
+        <p className="muted">Сиди и не подавай виду.</p>
+        <div className="prompt-card">{p.text}</div>
+      </div>
+    );
+
+  async function vote(target: string) {
+    setError('');
+    try {
+      await set(ref(db, `rooms/${code}/rounds/${s.rk}/votes/${s.pid}/${uid}`), target);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  return (
+    <div className="vote">
+      <div className="prompt-card">{p.text}</div>
+      <p className="muted">Какой ответ смешнее?</p>
+      {[p.a!, p.b!].map((author) => (
+        <button key={author} className={`vote-option${myVote === author ? ' selected' : ''}`} onClick={() => vote(author)}>
+          {rd.answers?.[s.pid]?.[author]?.text}
+        </button>
+      ))}
+      {myVote && <p className="note">Голос принят ✅ Можно передумать, пока идёт таймер.</p>}
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
+function PhoneFinalVote({ room, code, uid }: { room: Room; code: string; uid: string }) {
+  const s = room.state;
+  const rd = room.rounds?.[s.rk] as RoundData;
+  const answers = rd.answers?.final ?? {};
+  const ids = useMemo(() => stableOrder(Object.keys(answers), s.rk + s.game), [answers, s.rk, s.game]);
+  const raw = rd.votes?.final?.[uid];
+  const chosen = raw && typeof raw === 'object' ? Object.keys(raw).filter((k) => raw[k]) : [];
+  const limit = finalVoteLimit(rd, uid);
+  const [error, setError] = useState('');
+
+  async function toggle(target: string) {
+    const next = chosen.includes(target) ? chosen.filter((c) => c !== target) : [...chosen, target];
+    if (next.length > limit) return;
+    setError('');
+    try {
+      await set(
+        ref(db, `rooms/${code}/rounds/${s.rk}/votes/final/${uid}`),
+        next.length ? Object.fromEntries(next.map((n) => [n, true])) : null,
+      );
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  return (
+    <div className="vote">
+      <div className="prompt-card">{rd.prompts.final.text}</div>
+      <p className="muted">
+        {limit - chosen.length > 0
+          ? `Осталось ${limit - chosen.length} ${plural(limit - chosen.length, 'голос', 'голоса', 'голосов')}`
+          : 'Все голоса отданы ✅'}
+      </p>
+      {ids.map((author, i) =>
+        author === uid ? (
+          <div key={author} className="vote-option mine">
+            <span className="final-num">{i + 1}</span> {answers[author]?.text} <small>(это ты)</small>
+          </div>
+        ) : (
+          <button
+            key={author}
+            className={`vote-option${chosen.includes(author) ? ' selected' : ''}`}
+            onClick={() => toggle(author)}
+            disabled={!chosen.includes(author) && chosen.length >= limit}
+          >
+            <span className="final-num">{i + 1}</span> {answers[author]?.text}
+          </button>
+        ),
+      )}
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
+// ——— Результаты ———
+
+function PhoneReveal({ room, uid }: { room: Room; uid: string }) {
+  const s = room.state;
+  const rd = room.rounds?.[s.rk] as RoundData;
+  if (isFinal(s)) {
+    const pts = rd.final?.points[uid];
+    const votes = rd.final?.votes[uid] ?? 0;
+    return (
+      <div className="phone-center">
+        <h2>Смотри на ТВ! 📺</h2>
+        {pts !== undefined && (
+          <p className="big-number">
+            {votes} {plural(votes, 'голос', 'голоса', 'голосов')} · +{pts}
+          </p>
+        )}
+      </div>
+    );
+  }
+  const p = rd.prompts[s.pid];
+  const r = rd.results?.[s.pid];
+  const mine = p.a === uid ? 'a' : p.b === uid ? 'b' : null;
+  return (
+    <div className="phone-center">
+      <h2>Смотри на ТВ! 📺</h2>
+      {r?.jinx && <p className="big-number">Джинкс! 🤝</p>}
+      {mine && r && !r.jinx && (
+        <>
+          <p className="big-number">+{mine === 'a' ? r.pointsA : r.pointsB}</p>
+          {r.bonus === mine && <p className="bonus-badge">МОРДОЙ В ОЛИВЬЕ! 🥗</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function PhoneScores({ room, code, uid }: { room: Room; code: string; uid: string }) {
+  const s = room.state;
+  const board = leaderboard(room);
+  const place = board.findIndex((b) => b.uid === uid) + 1;
+  const gains = roundGains(room, s.phase === 'end' ? FINAL_ROUND : s.round);
+  const isVip = vipId(room) === uid;
+  return (
+    <div className="phone-center">
+      <h2>{s.phase === 'end' ? (place === 1 ? 'Ты победил(а)! 🏆' : 'Игра окончена') : 'Таблица'}</h2>
+      <p className="big-number">{place} место</p>
+      <div className="mini-board">
+        {board.map((b, i) => (
+          <div key={b.uid} className={`mini-row${b.uid === uid ? ' me' : ''}`}>
+            <span>{i + 1}.</span>
+            <Avatar player={room.players?.[b.uid]} size="sm" />
+            <span className="score-name">{room.players?.[b.uid]?.name}</span>
+            <span className="score">{b.score}</span>
+            {gains[b.uid] ? <span className="gain">+{gains[b.uid]}</span> : <span className="gain" />}
+          </div>
+        ))}
+      </div>
+      {s.phase === 'end' &&
+        (isVip ? (
+          <button className="btn primary big" onClick={() => set(ref(db, `rooms/${code}/control`), { action: 'again', by: uid })}>
+            Ещё партию 🔁
+          </button>
+        ) : (
+          <p className="muted">VIP может запустить ещё партию.</p>
+        ))}
+    </div>
+  );
+}

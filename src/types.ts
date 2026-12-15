@@ -1,0 +1,82 @@
+export type Phase = 'lobby' | 'answer' | 'vote' | 'reveal' | 'scores' | 'end';
+
+/** Состояние игры. Пишет только ТВ (ведущий). */
+export interface GameState {
+  phase: Phase;
+  /** 0 — лобби, 1 и 2 — обычные раунды, 3 — финал. */
+  round: number;
+  /** Ключ раунда в rounds: 'r1' | 'r2' | 'r3'. Пустая строка в лобби. */
+  rk: string;
+  /** Время конца фазы по часам сервера (мс); 0 — без таймера. */
+  deadline: number;
+  /** Номер дуэли в rounds[rk].order. */
+  duel: number;
+  /** Задание, за которое сейчас голосуют (для правил базы). */
+  pid: string;
+  /** Номер партии в этой комнате: растёт с каждой «Ещё партией». */
+  game: number;
+}
+
+export interface Player {
+  name: string;
+  avatar: string;
+  joinedAt: number;
+}
+
+export interface Prompt {
+  text: string;
+  /** Авторы дуэли. В финале их нет: отвечают все из authors раунда. */
+  a?: string;
+  b?: string;
+}
+
+export interface Answer {
+  text: string;
+  auto?: boolean;
+}
+
+export interface DuelResult {
+  votesA: number;
+  votesB: number;
+  pointsA: number;
+  pointsB: number;
+  /** Все голоса у одного — бонус. */
+  bonus?: 'a' | 'b';
+  /** Одинаковые ответы — оба без очков. */
+  jinx?: boolean;
+}
+
+export interface FinalResult {
+  votes: Record<string, number>;
+  points: Record<string, number>;
+}
+
+export interface RoundData {
+  prompts: Record<string, Prompt>;
+  /** Порядок дуэлей (pid). */
+  order: string[];
+  /** Кто должен ответить в этом раунде. */
+  authors: string[];
+  /** answers[pid][uid] */
+  answers?: Record<string, Record<string, Answer>>;
+  /** Обычный раунд: votes[pid][voter] = uid автора. Финал: votes.final[voter][uid] = true. */
+  votes?: Record<string, Record<string, string | Record<string, boolean>>>;
+  results?: Record<string, DuelResult>;
+  final?: FinalResult;
+}
+
+export interface Room {
+  host: string;
+  createdAt: number;
+  /** Ускоренные таймеры для проверки (?fast в адресе ТВ). */
+  speed?: number;
+  state: GameState;
+  players?: Record<string, Player>;
+  presence?: Record<string, boolean>;
+  scores?: Record<string, number>;
+  rounds?: Record<string, RoundData>;
+  /** Просьбы игроков к ведущему (кнопки «Поехали» и «Ещё партию» на телефоне VIP). */
+  control?: { action: 'start' | 'again'; by: string };
+  /** Индексы уже сыгранных заданий, чтобы не повторяться. */
+  used?: Record<string, boolean>;
+}

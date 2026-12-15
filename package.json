@@ -1,0 +1,29 @@
+{
+  "name": "party-game",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:emulators": "VITE_USE_EMULATORS=1 vite",
+    "emulators": "firebase emulators:start --only auth,database --project demo-party",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "test:e2e": "node tests/e2e.mjs"
+  },
+  "dependencies": {
+    "firebase": "^13.5.1",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "firebase-tools": "^15.40.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  }
+}

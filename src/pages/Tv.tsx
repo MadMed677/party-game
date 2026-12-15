@@ -1,0 +1,490 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import { ref, remove, update } from 'firebase/database';
+import { db, errorText, serverNow } from '../firebase';
+import { secondsLeft, useNow, useRoom, useUser } from '../hooks';
+import {
+  FINAL_ROUND,
+  POINTS,
+  MIN_PLAYERS,
+  MAX_PLAYERS,
+  duelVoters,
+  isFinal,
+  leaderboard,
+  nextStep,
+  onlineIds,
+  playerIds,
+  promptAuthors,
+  roundGains,
+  skipPhase,
+  startGame,
+  resetToLobby,
+  finalVoteLimit,
+  type Updates,
+} from '../game';
+import { isMuted, setMuted, sfx, unlockAudio } from '../sound';
+import { Avatar, Logo, PlayerChip, Timer, plural } from '../components';
+import { go } from '../App';
+import type { Room, RoundData } from '../types';
+
+export function joinUrl(code: string) {
+  return `${location.origin}${location.pathname}#/${code}`;
+}
+
+/** Стабильный «случайный» порядок: одинаковый на ТВ и телефонах. */
+export function stableOrder(ids: string[], salt: string): string[] {
+  const h = (s: string) => {
+    let x = 2166136261;
+    for (const c of s) x = Math.imul(x ^ c.charCodeAt(0), 16777619);
+    return x >>> 0;
+  };
+  return [...ids].sort((a, b) => h(a + salt) - h(b + salt));
+}
+
+export default function Tv({ code }: { code: string }) {
+  const { user, error: authError } = useUser();
+  const { room, error: roomError } = useRoom(code, !!user);
+  const [error, setError] = useState('');
+  const isHost = !!user && room?.host === user.uid;
+
+  // ——— Ведущий: проверяем, не пора ли к следующей фазе ———
+  const roomRef = useRef(room);
+  roomRef.current = room;
+  const busy = useRef(false);
+
+  async function apply(updates: Updates | null) {
+    if (!updates || busy.current) return;
+    busy.current = true;
+    try {
+      await update(ref(db, `rooms/${code}`), updates);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  useEffect(() => {
+    if (!isHost) return;
+    const id = setInterval(() => {
+      const r = roomRef.current;
+      if (r) apply(nextStep(r, serverNow()));
+    }, 300);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHost]);
+
+  useTvSounds(room);
+
+  if (authError || roomError) return <ErrorScreen text={authError || roomError} />;
+  if (!user || room === undefined) return <div className="screen center muted">Загрузка…</div>;
+  if (room === null) return <ErrorScreen text={`Комнаты ${code} нет.`} />;
+  if (!isHost)
+    return (
+      <div className="screen center">
+        <div className="card">
+          <h2>Это экран ТВ комнаты {code}</h2>
+          <p className="muted">Управлять им может только устройство, на котором создали комнату.</p>
+          <button className="btn primary" onClick={() => go(code)}>
+            Играть с этого устройства
+          </button>
+        </div>
+      </div>
+    );
+
+  const s = room.state;
+  return (
+    <div className="screen tv" onClick={unlockAudio}>
+      {s.phase === 'lobby' && <Lobby room={room} code={code} onStart={() => apply(startGame(room, serverNow()))} />}
+      {s.phase === 'answer' && <AnswerPhase room={room} />}
+      {(s.phase === 'vote' || s.phase === 'reveal') && !isFinal(s) && (
+        <DuelView key={s.rk + s.pid} room={room} reveal={s.phase === 'reveal'} />
+      )}
+      {(s.phase === 'vote' || s.phase === 'reveal') && isFinal(s) && <FinalView room={room} reveal={s.phase === 'reveal'} />}
+      {s.phase === 'scores' && <Scores room={room} />}
+      {s.phase === 'end' && <End room={room} onAgain={() => apply(resetToLobby(room))} />}
+      {error && <p className="error toast">{error}</p>}
+      <TvFooter room={room} code={code} onSkip={() => apply(skipPhase(room, serverNow()))} />
+    </div>
+  );
+}
+
+function ErrorScreen({ text }: { text: string }) {
+  return (
+    <div className="screen center">
+      <div className="card">
+        <h2>Упс</h2>
+        <p>{text}</p>
+        <button className="btn" onClick={() => go('')}>
+          На главную
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function useTvSounds(room: Room | null | undefined) {
+  const s = room?.state;
+  const key = s ? `${s.phase}:${s.round}:${s.duel}` : '';
+  const prev = useRef('');
+  const playersCount = Object.keys(room?.players ?? {}).length;
+  const prevPlayers = useRef(playersCount);
+  const now = useNow(1000);
+
+  useEffect(() => {
+    if (!s || !key || prev.current === key) return;
+    const first = prev.current === '';
+    prev.current = key;
+    if (first) return;
+    if (s.phase === 'answer' || s.phase === 'vote' || s.phase === 'scores') sfx.phase();
+    if (s.phase === 'end') sfx.win();
+    if (s.phase === 'reveal') {
+      const r = room?.rounds?.[s.rk]?.results?.[s.pid];
+      if (r?.jinx) sfx.sad();
+      else if (r?.bonus) sfx.bonus();
+      else sfx.reveal();
+    }
+  }, [key, s, room]);
+
+  useEffect(() => {
+    if (playersCount > prevPlayers.current) sfx.join();
+    prevPlayers.current = playersCount;
+  }, [playersCount]);
+
+  const left = s ? secondsLeft(s.deadline, now) : 0;
+  useEffect(() => {
+    if ((s?.phase === 'answer' || s?.phase === 'vote') && left > 0 && left <= 5) sfx.tick();
+  }, [left, s?.phase]);
+}
+
+function TvFooter({ room, code, onSkip }: { room: Room; code: string; onSkip: () => void }) {
+  const [muted, setM] = useState(isMuted());
+  return (
+    <footer className="tv-footer">
+      <Logo small />
+      {room.state.phase !== 'lobby' && (
+        <span className="muted">
+          Комната <b>{code}</b>
+        </span>
+      )}
+      <span className="spacer" />
+      {room.state.deadline > 0 && (
+        <button className="btn ghost" onClick={onSkip} title="Закончить фазу сейчас">
+          Дальше ⏭
+        </button>
+      )}
+      <button
+        className="btn ghost"
+        onClick={() => {
+          setMuted(!muted);
+          setM(!muted);
+        }}
+        title="Звук"
+      >
+        {muted ? '🔇' : '🔊'}
+      </button>
+      <button
+        className="btn ghost"
+        onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())}
+        title="На весь экран"
+      >
+        ⛶
+      </button>
+    </footer>
+  );
+}
+
+// ——— Лобби ———
+
+function Lobby({ room, code, onStart }: { room: Room; code: string; onStart: () => void }) {
+  const [qr, setQr] = useState('');
+  const url = joinUrl(code);
+  useEffect(() => {
+    QRCode.toDataURL(url, { margin: 1, width: 360, color: { dark: '#0b1530', light: '#ffffff' } }).then(setQr);
+  }, [url]);
+  const ids = playerIds(room);
+  const online = onlineIds(room);
+  const canStart = online.length >= MIN_PLAYERS;
+
+  async function kick(uid: string) {
+    if (!confirm(`Убрать игрока ${room.players?.[uid]?.name}?`)) return;
+    await remove(ref(db, `rooms/${code}/players/${uid}`));
+  }
+
+  return (
+    <div className="lobby">
+      <div className="lobby-join">
+        <Logo />
+        <div className="qr-box">{qr && <img src={qr} alt="QR-код для входа" />}</div>
+        <p className="join-hint">
+          Наведи камеру на QR-код
+          <br />
+          или открой <b>{url.replace(/^https?:\/\//, '').replace(/#\/\d+$/, '')}</b> и введи код
+        </p>
+        <div className="room-code">{code}</div>
+      </div>
+      <div className="lobby-players">
+        <h2>
+          Игроки {ids.length}/{MAX_PLAYERS}
+        </h2>
+        <div className="player-grid">
+          {Array.from({ length: Math.max(ids.length, MIN_PLAYERS) }, (_, i) => {
+            const uid = ids[i];
+            const p = uid ? room.players?.[uid] : undefined;
+            return p ? (
+              <button key={uid} className={`player-slot pop${room.presence?.[uid] ? '' : ' dim'}`} onClick={() => kick(uid)} title="Убрать">
+                <Avatar player={p} size="lg" />
+                <span>{p.name}</span>
+                {i === 0 && <small className="vip">VIP</small>}
+              </button>
+            ) : (
+              <div key={`empty${i}`} className="player-slot empty">
+                <span className="avatar lg">❔</span>
+                <span className="muted">ждём…</span>
+              </div>
+            );
+          })}
+        </div>
+        <button className="btn primary big" disabled={!canStart} onClick={onStart}>
+          {canStart ? 'Все в сборе — поехали! 🚀' : `Нужно минимум ${MIN_PLAYERS} игрока`}
+        </button>
+        <p className="muted small-note">VIP тоже может начать игру со своего телефона.</p>
+      </div>
+    </div>
+  );
+}
+
+// ——— Ответы ———
+
+function AnswerPhase({ room }: { room: Room }) {
+  const s = room.state;
+  const rd = room.rounds?.[s.rk];
+  if (!rd) return null;
+  const final = isFinal(s);
+  return (
+    <div className="phase answer-phase">
+      <div className="round-label">{final ? 'ФИНАЛ' : `Раунд ${s.round}`}</div>
+      <h1>{final ? 'Одно задание на всех' : 'Пишите ответы на телефонах!'}</h1>
+      {final ? (
+        <div className="prompt-card big">{rd.prompts.final.text}</div>
+      ) : (
+        <p className="muted">
+          У каждого два задания. {s.round > 1 && <b>Очки в этом раунде ×{s.round}!</b>}
+        </p>
+      )}
+      <Timer deadline={s.deadline} big />
+      <div className="status-row">
+        {rd.authors.map((uid) => {
+          const mine = Object.keys(rd.prompts).filter((pid) => promptAuthors(rd, pid).includes(uid));
+          const done = mine.every((pid) => rd.answers?.[pid]?.[uid]?.text);
+          return <PlayerChip key={uid} player={room.players?.[uid]} dim={!done} mark={done ? '✅' : '✍️'} />;
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ——— Дуэль ———
+
+function DuelView({ room, reveal }: { room: Room; reveal?: boolean }) {
+  const s = room.state;
+  const rd = room.rounds?.[s.rk] as RoundData;
+  const p = rd.prompts[s.pid];
+  const answers = rd.answers?.[s.pid] ?? {};
+  const result = rd.results?.[s.pid];
+  const votes = rd.votes?.[s.pid] ?? {};
+  const voters = duelVoters(room, rd, s.pid);
+
+  const side = (uid: string, key: 'a' | 'b') => {
+    const ans = answers[uid];
+    const v = key === 'a' ? result?.votesA : result?.votesB;
+    const pts = key === 'a' ? result?.pointsA : result?.pointsB;
+    const total = (result?.votesA ?? 0) + (result?.votesB ?? 0);
+    const winner = reveal && result && !result.jinx && v! > (key === 'a' ? result.votesB : result.votesA);
+    return (
+      <div className={`answer-card ${key}${reveal ? ' revealed' : ''}${winner ? ' winner' : ''}`}>
+        <div className="answer-text">{ans?.text ?? '…'}</div>
+        {reveal && result && (
+          <div className="answer-meta">
+            <PlayerChip player={room.players?.[uid]} mark={ans?.auto ? '🤖 автоответ' : undefined} />
+            {!result.jinx && (
+              <>
+                <div className="votes">
+                  {v} {plural(v ?? 0, 'голос', 'голоса', 'голосов')}
+                  {total > 0 && <span className="muted"> · {Math.round(((v ?? 0) * 100) / total)}%</span>}
+                </div>
+                <div className="points">+{pts}</div>
+              </>
+            )}
+            {result.bonus === key && <div className="bonus-badge">МОРДОЙ В ОЛИВЬЕ! 🥗</div>}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="phase duel">
+      <div className="round-label">
+        {`Раунд ${s.round}`} · дуэль {s.duel + 1} из {rd.order.length}
+      </div>
+      <div className="prompt-card">{p.text}</div>
+      <div className="duel-row">
+        {side(p.a!, 'a')}
+        <div className="vs">VS</div>
+        {side(p.b!, 'b')}
+      </div>
+      {reveal && result?.jinx && <div className="jinx">ДЖИНКС! 🤝 Одинаковые ответы — никому ни очка</div>}
+      {!reveal && (
+        <div className="vote-status">
+          <Timer deadline={s.deadline} />
+          <span>Голосуйте на телефонах!</span>
+          <div className="status-row">
+            {voters.map((uid) => (
+              <PlayerChip key={uid} player={room.players?.[uid]} dim={!votes[uid]} mark={votes[uid] ? '✅' : '🤔'} />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ——— Финал ———
+
+function FinalView({ room, reveal }: { room: Room; reveal: boolean }) {
+  const s = room.state;
+  const rd = room.rounds?.[s.rk] as RoundData;
+  const answers = rd.answers?.final ?? {};
+  const result = rd.final;
+  const order = useMemo(() => {
+    const ids = stableOrder(Object.keys(answers), s.rk + s.game);
+    if (reveal && result) return [...ids].sort((a, b) => (result.votes[b] ?? 0) - (result.votes[a] ?? 0));
+    return ids;
+  }, [answers, reveal, result, s.rk, s.game]);
+  const voters = onlineIds(room);
+  const maxVotes = Math.max(0, ...Object.values(result?.votes ?? {}));
+  const doneCount = (uid: string) => {
+    const v = rd.votes?.final?.[uid];
+    return v && typeof v === 'object' ? Object.values(v).filter(Boolean).length : 0;
+  };
+
+  return (
+    <div className="phase final">
+      <div className="round-label">ФИНАЛ · каждый голос — {POINTS.finalVote} очков</div>
+      <div className="prompt-card">{rd.prompts.final.text}</div>
+      <div className="final-grid">
+        {order.map((uid, i) => (
+          <div key={uid} className={`final-card${reveal ? ' revealed' : ''}${reveal && (result?.votes[uid] ?? 0) > 0 && result?.votes[uid] === maxVotes ? ' winner' : ''}`}>
+            {!reveal && <span className="final-num">{i + 1}</span>}
+            <div className="answer-text">{answers[uid]?.text}</div>
+            {reveal && result && (
+              <div className="answer-meta">
+                <PlayerChip player={room.players?.[uid]} mark={answers[uid]?.auto ? '🤖' : undefined} />
+                <span className="votes">{'🥗'.repeat(result.votes[uid] ?? 0) || '—'}</span>
+                <span className="points">+{result.points[uid] ?? 0}</span>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      {!reveal && (
+        <div className="vote-status">
+          <Timer deadline={s.deadline} />
+          <span>У каждого до трёх голосов. За себя нельзя!</span>
+          <div className="status-row">
+            {voters.map((uid) => {
+              const done = doneCount(uid) >= finalVoteLimit(rd, uid);
+              return <PlayerChip key={uid} player={room.players?.[uid]} dim={!done} mark={done ? '✅' : `${doneCount(uid)}/${finalVoteLimit(rd, uid)}`} />;
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ——— Таблица ———
+
+function Scoreboard({ room, gains }: { room: Room; gains?: Record<string, number> }) {
+  const board = leaderboard(room);
+  const max = Math.max(1, ...board.map((b) => b.score));
+  return (
+    <div className="scoreboard">
+      {board.map(({ uid, score }, i) => (
+        <div key={uid} className="score-row" style={{ animationDelay: `${i * 0.12}s` }}>
+          <span className="place">{i + 1}</span>
+          <Avatar player={room.players?.[uid]} />
+          <span className="score-name">{room.players?.[uid]?.name}</span>
+          <div className="bar">
+            <div className="bar-fill" style={{ width: `${(score / max) * 100}%` }} />
+          </div>
+          <span className="score">{score}</span>
+          {gains && <span className="gain">{gains[uid] ? `+${gains[uid]}` : ''}</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Scores({ room }: { room: Room }) {
+  const s = room.state;
+  return (
+    <div className="phase scores-phase">
+      <h1>{s.round < 2 ? `Итоги раунда ${s.round}` : 'Перед финалом'}</h1>
+      <Scoreboard room={room} gains={roundGains(room, s.round)} />
+      <p className="muted">
+        {s.round + 1 < FINAL_ROUND ? `Дальше раунд ${s.round + 1} — очки ×${s.round + 1}` : 'Дальше финал: одно задание на всех!'}
+      </p>
+    </div>
+  );
+}
+
+function End({ room, onAgain }: { room: Room; onAgain: () => void }) {
+  const board = leaderboard(room);
+  const top = board[0];
+  const winners = board.filter((b) => b.score === top?.score);
+  return (
+    <div className="phase end">
+      <Confetti />
+      <div className="round-label">Игра окончена</div>
+      <div className="winner">
+        {winners.map((w) => (
+          <Avatar key={w.uid} player={room.players?.[w.uid]} size="lg" />
+        ))}
+        <h1>
+          {winners.length > 1 ? 'Ничья! Победили ' : 'Победил(а) '}
+          {winners.map((w) => room.players?.[w.uid]?.name).join(' и ')}
+        </h1>
+        <p className="muted">и получает право первым нырнуть в оливье 🥗</p>
+      </div>
+      <Scoreboard room={room} gains={roundGains(room, FINAL_ROUND)} />
+      <button className="btn primary big" onClick={onAgain}>
+        Ещё партию 🔁
+      </button>
+    </div>
+  );
+}
+
+function Confetti() {
+  const bits = useMemo(
+    () =>
+      Array.from({ length: 80 }, (_, i) => ({
+        id: i,
+        left: Math.random() * 100,
+        delay: Math.random() * 3,
+        dur: 3 + Math.random() * 3,
+        char: ['🎉', '✨', '🎊', '🥗', '🍊', '❄️', '🥂'][i % 7],
+      })),
+    [],
+  );
+  return (
+    <div className="confetti" aria-hidden>
+      {bits.map((b) => (
+        <span key={b.id} style={{ left: `${b.left}%`, animationDelay: `${b.delay}s`, animationDuration: `${b.dur}s` }}>
+          {b.char}
+        </span>
+      ))}
+    </div>
+  );
+}
