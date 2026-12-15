@@ -12,7 +12,7 @@ const N = Number(process.env.PLAYERS ?? 4);
 const SHOTS = process.env.SHOTS ?? 'tests/screenshots';
 fs.mkdirSync(SHOTS, { recursive: true });
 
-const NAMES = ['Вася', 'Маша', 'Петя', 'Оля', 'Дима', 'Катя', 'Гоша', 'Лена', 'Саша', 'Нина'];
+const NAMES = ['Паша', 'Ксюша', 'Рита', 'Артём', 'Алина', 'Денис', 'Гоша', 'Лена', 'Саша', 'Нина'];
 const JOKES = ['Носки с оленями', 'Тазик оливье', 'Кредит', 'Совесть', 'Пельмени', 'Валенки', 'Шуба', 'Мандарин', 'Холодец', 'Ёлка'];
 
 const browser = await chromium.launch();

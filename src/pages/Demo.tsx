@@ -8,12 +8,12 @@ import { PhoneAnswer, PhoneScores, PhoneVote } from './Player';
 import type { Player, Room } from '../types';
 
 const P: [string, Player][] = [
-  ['u1', { name: 'Вася', avatar: '🎅', joinedAt: 1 }],
-  ['u2', { name: 'Маша', avatar: '⛄', joinedAt: 2 }],
-  ['u3', { name: 'Петя', avatar: '🎄', joinedAt: 3 }],
-  ['u4', { name: 'Оля', avatar: '🤶', joinedAt: 4 }],
-  ['u5', { name: 'Дима', avatar: '🐲', joinedAt: 5 }],
-  ['u6', { name: 'Катя', avatar: '🍊', joinedAt: 6 }],
+  ['u1', { name: 'Паша', avatar: '🎅', joinedAt: 1 }],
+  ['u2', { name: 'Ксюша', avatar: '⛄', joinedAt: 2 }],
+  ['u3', { name: 'Артём', avatar: '🎄', joinedAt: 3 }],
+  ['u4', { name: 'Рита', avatar: '🤶', joinedAt: 4 }],
+  ['u5', { name: 'Денис', avatar: '🐲', joinedAt: 5 }],
+  ['u6', { name: 'Алина', avatar: '🍊', joinedAt: 6 }],
 ];
 
 function fixture(screen: string, deadline: number): Room {
