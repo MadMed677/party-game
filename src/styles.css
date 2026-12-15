@@ -1008,3 +1008,19 @@ textarea {
     transition: none !important;
   }
 }
+
+.player-slot.is-away {
+  opacity: 0.7;
+}
+.away {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  white-space: nowrap;
+  font-size: 0.7em;
+  font-weight: 800;
+  background: var(--card);
+  border: var(--border-w) solid var(--card-border);
+  border-radius: 8px;
+  padding: 1px 6px;
+}

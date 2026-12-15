@@ -9,6 +9,7 @@ import {
   onValue,
   ref,
   remove,
+  serverTimestamp,
   set,
 } from 'firebase/database';
 import { firebaseConfig } from './firebaseConfig';
@@ -66,8 +67,11 @@ export function trackPresence(code: string, uid: string): () => void {
   const presenceRef = ref(db, `rooms/${code}/presence/${uid}`);
   const unsub = onValue(ref(db, '.info/connected'), (s) => {
     if (s.val() !== true) return;
+    // При обрыве сервер запишет время — игрок ещё несколько минут считается «отошёл», а не «вышел».
+    // Если в базе старые правила (только true), откатываемся на удаление.
     onDisconnect(presenceRef)
-      .remove()
+      .set(serverTimestamp())
+      .catch(() => onDisconnect(presenceRef).remove())
       .then(() => set(presenceRef, true))
       .catch(() => {});
   });

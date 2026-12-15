@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ref, remove, serverTimestamp, set } from 'firebase/database';
 import { db, errorText, trackPresence } from '../firebase';
-import { useRoom, useUser } from '../hooks';
+import { useNow, useRoom, useUser } from '../hooks';
 import {
   ANSWER_MAX,
   FINAL_ROUND,
@@ -11,7 +11,7 @@ import {
   isFinal,
   leaderboard,
   myPrompts,
-  onlineIds,
+  activeIds,
   promptAuthors,
   roundGains,
   vipId,
@@ -157,8 +157,9 @@ export function JoinForm({ room, code, uid }: { room: Room; code: string; uid: s
 // ——— Лобби ———
 
 function PhoneLobby({ room, code, uid }: { room: Room; code: string; uid: string }) {
-  const isVip = vipId(room) === uid;
-  const online = onlineIds(room);
+  const now = useNow(1000);
+  const isVip = vipId(room, now) === uid;
+  const online = activeIds(room, now);
   const [error, setError] = useState('');
   async function start() {
     try {
@@ -410,7 +411,8 @@ export function PhoneScores({ room, code, uid }: { room: Room; code: string; uid
   const board = leaderboard(room);
   const place = board.findIndex((b) => b.uid === uid) + 1;
   const gains = roundGains(room, s.phase === 'end' ? FINAL_ROUND : s.round);
-  const isVip = vipId(room) === uid;
+  const now = useNow(1000);
+  const isVip = vipId(room, now) === uid;
   return (
     <div className="phone-center">
       <h2>{s.phase === 'end' ? (place === 1 ? 'Ты победил(а)! 🏆' : 'Игра окончена') : 'Таблица'}</h2>

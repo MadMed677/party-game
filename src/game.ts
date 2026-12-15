@@ -46,13 +46,30 @@ export function playerIds(room: Room): string[] {
     .map(([uid]) => uid);
 }
 
-export function onlineIds(room: Room): string[] {
-  return playerIds(room).filter((uid) => room.presence?.[uid]);
+/**
+ * Сколько игрок считается «в игре» после обрыва связи. Телефоны (особенно iPhone) рвут соединение,
+ * как только вкладку свернули, — человек отвлёкся на мессенджер, но из игры не вышел.
+ */
+export const AWAY_GRACE_MS = 3 * 60_000;
+
+export type PresenceStatus = 'online' | 'away' | 'offline';
+
+/** online — вкладка открыта; away — связь пропала недавно (💤); offline — давно нет или вышел. */
+export function presenceOf(room: Room, uid: string, now: number): PresenceStatus {
+  const v = room.presence?.[uid];
+  if (v === true) return 'online';
+  if (typeof v === 'number' && now - v < AWAY_GRACE_MS) return 'away';
+  return 'offline';
 }
 
-/** VIP — тот, кто зашёл первым из тех, кто сейчас в сети: он может стартовать игру с телефона. */
-export function vipId(room: Room): string | undefined {
-  return onlineIds(room)[0] ?? playerIds(room)[0];
+/** Игроки, которые участвуют в игре: в сети или отошли ненадолго. */
+export function activeIds(room: Room, now: number): string[] {
+  return playerIds(room).filter((uid) => presenceOf(room, uid, now) !== 'offline');
+}
+
+/** VIP — тот, кто зашёл первым из активных: он может стартовать игру с телефона. */
+export function vipId(room: Room, now: number): string | undefined {
+  return activeIds(room, now)[0] ?? playerIds(room)[0];
 }
 
 export function initialState(): GameState {
@@ -98,7 +115,7 @@ function fillName(text: string, room: Room, exclude: string[]): string {
 
 function startRound(room: Room, round: number, now: number, base: Updates = {}): Updates {
   const rk = roundKey(round);
-  const ids = shuffle(onlineIds(room));
+  const ids = shuffle(activeIds(room, now));
   const prompts: Record<string, Prompt> = {};
   const used: Updates = {};
   const cards = deck(room, false);
@@ -121,7 +138,7 @@ function startRound(room: Room, round: number, now: number, base: Updates = {}):
 
 function startFinal(room: Room, now: number): Updates {
   const rk = roundKey(FINAL_ROUND);
-  const ids = onlineIds(room);
+  const ids = activeIds(room, now);
   const card = deck(room, true)[0];
   const data: RoundData = {
     prompts: { final: { text: fillName(card.text, room, []) } },
@@ -180,10 +197,10 @@ const normalize = (s: string) =>
     .replace(/ё/g, 'е')
     .replace(/[^\p{L}\p{N}]+/gu, '');
 
-/** Голосуют все в сети, кроме авторов дуэли. */
-export function duelVoters(room: Room, rd: RoundData, pid: string): string[] {
+/** Голосуют все активные, кроме авторов дуэли. */
+export function duelVoters(room: Room, rd: RoundData, pid: string, now: number): string[] {
   const authors = promptAuthors(rd, pid);
-  return onlineIds(room).filter((uid) => !authors.includes(uid));
+  return activeIds(room, now).filter((uid) => !authors.includes(uid));
 }
 
 /** Сколько голосов в финале у игрока: не больше, чем есть чужих ответов. */
@@ -312,7 +329,7 @@ export function nextStep(room: Room, now: number): Updates | null {
   switch (state.phase) {
     case 'lobby': {
       if (control?.action === 'start') {
-        if (onlineIds(room).length >= MIN_PLAYERS) return startGame(room, now);
+        if (activeIds(room, now).length >= MIN_PLAYERS) return startGame(room, now);
         return { control: null };
       }
       if (control) return { control: null };
@@ -336,7 +353,7 @@ export function nextStep(room: Room, now: number): Updates | null {
 
     case 'vote': {
       if (isFinal(state)) {
-        const voters = onlineIds(room);
+        const voters = activeIds(room, now);
         const done = voters.every((uid) => {
           const v = rd.votes?.final?.[uid];
           const count = v && typeof v === 'object' ? Object.values(v).filter(Boolean).length : 0;
@@ -345,7 +362,7 @@ export function nextStep(room: Room, now: number): Updates | null {
         if (timeUp || done) return finishFinal(room, rd, now);
         return null;
       }
-      const voters = duelVoters(room, rd, state.pid);
+      const voters = duelVoters(room, rd, state.pid, now);
       const done = voters.length > 0 && voters.every((uid) => rd.votes?.[state.pid]?.[uid]);
       if (timeUp || done) return finishDuel(room, rd, now);
       return null;

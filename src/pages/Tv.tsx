@@ -12,7 +12,9 @@ import {
   isFinal,
   leaderboard,
   nextStep,
-  onlineIds,
+  activeIds,
+  presenceOf,
+  vipId,
   playerIds,
   promptAuthors,
   roundGains,
@@ -202,9 +204,10 @@ export function Lobby({ room, code, onStart }: { room: Room; code: string; onSta
   useEffect(() => {
     QRCode.toDataURL(url, { margin: 1, width: 360, color: { dark: '#0b1530', light: '#ffffff' } }).then(setQr);
   }, [url]);
+  const now = useNow(1000);
   const ids = playerIds(room);
-  const online = onlineIds(room);
-  const canStart = online.length >= MIN_PLAYERS;
+  const canStart = activeIds(room, now).length >= MIN_PLAYERS;
+  const vip = vipId(room, now);
 
   async function kick(uid: string) {
     if (!confirm(`Убрать игрока ${room.players?.[uid]?.name}?`)) return;
@@ -231,11 +234,14 @@ export function Lobby({ room, code, onStart }: { room: Room; code: string; onSta
           {Array.from({ length: Math.max(ids.length, MIN_PLAYERS) }, (_, i) => {
             const uid = ids[i];
             const p = uid ? room.players?.[uid] : undefined;
+            const status = uid ? presenceOf(room, uid, now) : 'offline';
             return p ? (
-              <button key={uid} className={`player-slot pop${room.presence?.[uid] ? '' : ' dim'}`} onClick={() => kick(uid)} title="Убрать">
+              <button key={uid} className={`player-slot pop${status === 'away' ? ' is-away' : status === 'offline' ? ' dim' : ''}`} onClick={() => kick(uid)} title="Убрать">
                 <Avatar player={p} size="lg" />
                 <span>{p.name}</span>
-                {i === 0 && <small className="vip">VIP</small>}
+                {uid === vip && <small className="vip">VIP</small>}
+                {status === 'away' && <small className="away">💤</small>}
+                {status === 'offline' && <small className="away">не в сети</small>}
               </button>
             ) : (
               <div key={`empty${i}`} className="player-slot empty">
@@ -261,6 +267,12 @@ export function AnswerPhase({ room }: { room: Room }) {
   const rd = room.rounds?.[s.rk];
   if (!rd) return null;
   const final = isFinal(s);
+  return <AnswerPhaseView room={room} rd={rd} final={final} />;
+}
+
+function AnswerPhaseView({ room, rd, final }: { room: Room; rd: RoundData; final: boolean }) {
+  const s = room.state;
+  const now = useNow(1000);
   return (
     <div className="phase answer-phase">
       <div className="round-label">{final ? 'ФИНАЛ' : `Раунд ${s.round}`}</div>
@@ -277,7 +289,8 @@ export function AnswerPhase({ room }: { room: Room }) {
         {rd.authors.map((uid) => {
           const mine = Object.keys(rd.prompts).filter((pid) => promptAuthors(rd, pid).includes(uid));
           const done = mine.every((pid) => rd.answers?.[pid]?.[uid]?.text);
-          return <PlayerChip key={uid} player={room.players?.[uid]} dim={!done} mark={done ? '✅' : '✍️'} />;
+          const away = presenceOf(room, uid, now) !== 'online';
+          return <PlayerChip key={uid} player={room.players?.[uid]} dim={!done} mark={done ? '✅' : away ? '💤' : '✍️'} />;
         })}
       </div>
     </div>
@@ -293,7 +306,8 @@ export function DuelView({ room, reveal }: { room: Room; reveal?: boolean }) {
   const answers = rd.answers?.[s.pid] ?? {};
   const result = rd.results?.[s.pid];
   const votes = rd.votes?.[s.pid] ?? {};
-  const voters = duelVoters(room, rd, s.pid);
+  const now = useNow(1000);
+  const voters = duelVoters(room, rd, s.pid, now);
 
   const side = (uid: string, key: 'a' | 'b') => {
     const ans = answers[uid];
@@ -341,7 +355,7 @@ export function DuelView({ room, reveal }: { room: Room; reveal?: boolean }) {
           <span>Голосуйте на телефонах!</span>
           <div className="status-row">
             {voters.map((uid) => (
-              <PlayerChip key={uid} player={room.players?.[uid]} dim={!votes[uid]} mark={votes[uid] ? '✅' : '🤔'} />
+              <PlayerChip key={uid} player={room.players?.[uid]} dim={!votes[uid]} mark={votes[uid] ? '✅' : presenceOf(room, uid, now) === 'away' ? '💤' : '🤔'} />
             ))}
           </div>
         </div>
@@ -362,7 +376,8 @@ export function FinalView({ room, reveal }: { room: Room; reveal: boolean }) {
     if (reveal && result) return [...ids].sort((a, b) => (result.votes[b] ?? 0) - (result.votes[a] ?? 0));
     return ids;
   }, [answers, reveal, result, s.rk, s.game]);
-  const voters = onlineIds(room);
+  const now = useNow(1000);
+  const voters = activeIds(room, now);
   const maxVotes = Math.max(0, ...Object.values(result?.votes ?? {}));
   const doneCount = (uid: string) => {
     const v = rd.votes?.final?.[uid];

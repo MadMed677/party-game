@@ -19,7 +19,7 @@ const browser = await chromium.launch();
 const errors = [];
 const watch = (page, who) => {
   // ERR_TUNNEL — в песочнице не грузятся Google Fonts, это не ошибка игры.
-  page.on('console', (m) => m.type() === 'error' && !m.text().includes('ERR_TUNNEL') && errors.push(`${who}: ${m.text()}`));
+  page.on('console', (m) => m.type() === 'error' && !m.text().includes('ERR_TUNNEL') && !m.text().includes('ERR_INTERNET_DISCONNECTED') && !m.text().includes('unload is not allowed') && errors.push(`${who}: ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
 };
 
@@ -57,8 +57,23 @@ await tv
 await tv.screenshot({ path: `${SHOTS}/tv-lobby.png` });
 await phones[0].screenshot({ path: `${SHOTS}/phone-lobby-vip.png` });
 
-// VIP стартует с телефона
+// Последний игрок «сворачивает вкладку» (обрыв связи, как на iPhone): он должен остаться в игре со значком 💤
+const awayCtx = phones[N - 1].context();
+await awayCtx.setOffline(true);
+const awayShown = await tv
+  .locator('.player-slot.is-away')
+  .waitFor({ timeout: 15000 })
+  .then(() => true)
+  .catch(() => false);
+await tv.screenshot({ path: `${SHOTS}/tv-lobby-away.png` });
+console.log('Отошедший игрок помечен 💤:', awayShown);
+
+// VIP стартует с телефона, пока игрок ещё без связи
 await phones[0].getByRole('button', { name: /поехали/ }).click();
+await tv.locator('.answer-phase').waitFor();
+const authorsCount = await tv.locator('.answer-phase .chip').count();
+console.log('Задания получили:', authorsCount, 'из', N);
+await awayCtx.setOffline(false);
 
 const seen = new Set();
 const phoneShots = new Set();
@@ -140,4 +155,4 @@ console.log('\nФазы на ТВ:', seen.size);
 console.log('Игра дошла до конца:', ended);
 console.log('Вернулись в лобби:', backToLobby);
 console.log('Ошибки в консоли:', errors.length ? errors : 'нет');
-process.exit(ended && backToLobby && !errors.length ? 0 : 1);
+process.exit(ended && backToLobby && awayShown && authorsCount === N && !errors.length ? 0 : 1);

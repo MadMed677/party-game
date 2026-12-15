@@ -72,7 +72,8 @@ export interface Room {
   speed?: number;
   state: GameState;
   players?: Record<string, Player>;
-  presence?: Record<string, boolean>;
+  /** true — вкладка открыта; число — когда пропала связь (время сервера). */
+  presence?: Record<string, boolean | number>;
   scores?: Record<string, number>;
   rounds?: Record<string, RoundData>;
   /** Просьбы игроков к ведущему (кнопки «Поехали» и «Ещё партию» на телефоне VIP). */
