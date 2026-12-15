@@ -29,9 +29,29 @@
 Проект `party-game-f95a5`, конфиг — в [src/firebaseConfig.ts](src/firebaseConfig.ts). Эти ключи публичные, данные защищают правила базы.
 
 1. **Realtime Database:** Firebase Console → Build → Realtime Database → Create Database → регион любой (ближе — Belgium `europe-west1`) → **Start in locked mode**. Скопируй адрес базы сверху на вкладке Data (вида `https://party-game-f95a5-default-rtdb.europe-west1.firebasedatabase.app`) и впиши в `databaseURL` в `src/firebaseConfig.ts`.
-2. **Правила:** Realtime Database → вкладка **Rules** → вставь содержимое [database.rules.json](database.rules.json) целиком → Publish. При изменении файла правил — повторить.
+2. **Правила** публикуются автоматически — см. «Автопубликация правил» ниже.
 3. **Анонимный вход:** Build → Authentication → Get started → Sign-in method → **Anonymous** → Enable → Save.
 4. **Домен:** Authentication → Settings → Authorized domains → Add domain → `madmed677.github.io`.
+
+## Автопубликация правил (один раз настроить)
+
+Правила из [database.rules.json](database.rules.json) публикуются сами через GitHub Actions
+([.github/workflows/database-rules.yml](.github/workflows/database-rules.yml)). При каждом пуше в `main`, который
+затрагивает код, тесты или правила, workflow сначала играет партию целиком на эмуляторе Firebase с этими правилами
+(ТВ + 4 телефона в Playwright), и только если всё зелёное — публикует правила в базу ([scripts/deploy-rules.mjs](scripts/deploy-rules.mjs)).
+Для этого GitHub нужен ключ доступа к проекту:
+
+1. Открой https://console.firebase.google.com/project/party-game-f95a5/settings/serviceaccounts/adminsdk
+   → **Generate new private key** → **Generate key**. Скачается файл `.json`.
+2. Открой https://github.com/MadMed677/party-game/settings/secrets/actions → **New repository secret**:
+   - Name: `FIREBASE_SERVICE_ACCOUNT`
+   - Secret: открой скачанный файл как текст, скопируй **всё** содержимое и вставь
+   - **Add secret**
+3. Удали скачанный файл — ключ теперь хранится только в секретах GitHub.
+4. Запусти публикацию один раз вручную: https://github.com/MadMed677/party-game/actions/workflows/database-rules.yml
+   → **Run workflow** → **Run workflow**. Через пару минут там должна появиться зелёная галочка.
+
+Если ключа нет, workflow всё равно проверяет игру, но пишет предупреждение «секрет не задан» и правила не публикует.
 
 ## GitHub Pages
 
@@ -50,6 +70,7 @@ npm run dev              # с настоящим Firebase
 npm run emulators        # окно 1: эмуляторы auth + database с правилами из database.rules.json
 npm run dev:emulators    # окно 2: сайт на http://localhost:5173
 npm run test:e2e         # окно 3: ТВ + 4 телефона в Playwright играют партию целиком
+npm run test:ci          # или всё сразу одной командой: эмуляторы + сайт + тест (так же, как в GitHub Actions)
 ```
 
 Для проверки таймеры можно ускорить: открой главную как `http://localhost:5173/?fast=0.2` и создай комнату — все фазы будут в 5 раз короче.

@@ -1,0 +1,78 @@
+name: Database rules
+
+# Проверяет игру целиком на эмуляторе Firebase с правилами из database.rules.json
+# (ТВ + 4 телефона в Playwright играют партию) и, если всё зелёное, публикует правила в Firebase.
+# Публикации нужен один раз настроенный секрет FIREBASE_SERVICE_ACCOUNT — см. README.
+on:
+  push:
+    branches: [main]
+    paths:
+      - database.rules.json
+      - firebase.json
+      - src/**
+      - tests/**
+      - scripts/**
+      - package.json
+      - package-lock.json
+      - .github/workflows/database-rules.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-rules
+  cancel-in-progress: false
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps chromium
+
+      - name: Play a full game on the emulator
+        run: npm run test:ci
+        env:
+          SHOTS: tests/screenshots
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: tests/screenshots
+          if-no-files-found: ignore
+
+      - name: Check deploy secret
+        id: secret
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::warning::Секрет FIREBASE_SERVICE_ACCOUNT не задан — игра проверена, но правила НЕ опубликованы. Инструкция: README → «Автопубликация правил»."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy rules to Firebase
+        if: steps.secret.outputs.ok == 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          npm install --no-save firebase-admin@14.5.1
+          node scripts/deploy-rules.mjs
