@@ -59,6 +59,8 @@ export interface RoundData {
   authors: string[];
   /** answers[pid][uid] */
   answers?: Record<string, Record<string, Answer>>;
+  /** Кому ведущий подставил автоответ: autos[pid][uid] = true. Отдельно от answers — их проверяют правила базы. */
+  autos?: Record<string, Record<string, boolean>>;
   /** Обычный раунд: votes[pid][voter] = uid автора. Финал: votes.final[voter][uid] = true. */
   votes?: Record<string, Record<string, string | Record<string, boolean>>>;
   results?: Record<string, DuelResult>;

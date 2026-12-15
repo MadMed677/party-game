@@ -13,6 +13,7 @@ import {
   leaderboard,
   nextStep,
   activeIds,
+  isAuto,
   presenceOf,
   vipId,
   playerIds,
@@ -54,13 +55,18 @@ export default function Tv({ code }: { code: string }) {
   roomRef.current = room;
   const busy = useRef(false);
 
+  // После ошибки записи ждём 3 секунды, а не повторяем несколько раз в секунду.
+  const retryAt = useRef(0);
   async function apply(updates: Updates | null) {
-    if (!updates || busy.current) return;
+    if (!updates || busy.current || Date.now() < retryAt.current) return;
     busy.current = true;
     try {
       await update(ref(db, `rooms/${code}`), updates);
+      setError('');
     } catch (e) {
+      console.error('Ведущий не смог записать ход игры', e, updates);
       setError(errorText(e));
+      retryAt.current = Date.now() + 3000;
     } finally {
       busy.current = false;
     }
@@ -320,7 +326,7 @@ export function DuelView({ room, reveal }: { room: Room; reveal?: boolean }) {
         <div className="answer-text">{ans?.text ?? '…'}</div>
         {reveal && result && (
           <div className="answer-meta">
-            <PlayerChip player={room.players?.[uid]} mark={ans?.auto ? '🤖 автоответ' : undefined} />
+            <PlayerChip player={room.players?.[uid]} mark={isAuto(rd, s.pid, uid) ? '🤖 автоответ' : undefined} />
             {!result.jinx && (
               <>
                 <div className="votes">
@@ -395,7 +401,7 @@ export function FinalView({ room, reveal }: { room: Room; reveal: boolean }) {
             <div className="answer-text">{answers[uid]?.text}</div>
             {reveal && result && (
               <div className="answer-meta">
-                <PlayerChip player={room.players?.[uid]} mark={answers[uid]?.auto ? '🤖' : undefined} />
+                <PlayerChip player={room.players?.[uid]} mark={isAuto(rd, 'final', uid) ? '🤖' : undefined} />
                 <span className="votes">{'🥗'.repeat(result.votes[uid] ?? 0) || '—'}</span>
                 <span className="points">+{result.points[uid] ?? 0}</span>
               </div>

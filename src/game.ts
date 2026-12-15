@@ -191,6 +191,11 @@ function allAnswered(rd: RoundData): boolean {
   );
 }
 
+/** Ответ подставлен ведущим, потому что игрок не успел. */
+export function isAuto(rd: RoundData, pid: string, uid: string): boolean {
+  return !!rd.autos?.[pid]?.[uid] || !!rd.answers?.[pid]?.[uid]?.auto;
+}
+
 const normalize = (s: string) =>
   s
     .toLowerCase()
@@ -213,7 +218,7 @@ function isJinx(rd: RoundData, pid: string): boolean {
   const p = rd.prompts[pid];
   const a = rd.answers?.[pid]?.[p.a!];
   const b = rd.answers?.[pid]?.[p.b!];
-  if (!a || !b || a.auto || b.auto) return false;
+  if (!a || !b || isAuto(rd, pid, p.a!) || isAuto(rd, pid, p.b!)) return false;
   return normalize(a.text) !== '' && normalize(a.text) === normalize(b.text);
 }
 
@@ -244,13 +249,20 @@ function finishAnswers(room: Room, rd: RoundData, now: number): Updates {
     answers[pid] = { ...(rd.answers?.[pid] ?? {}) };
     for (const uid of promptAuthors(rd, pid)) {
       if (!answers[pid][uid]?.text) {
-        const auto = { text: autos[n++ % autos.length], auto: true };
+        // Сам ответ — обычный { text } (так его пропускают правила базы), пометка «автоответ» — отдельно.
+        const auto = { text: autos[n++ % autos.length] };
         answers[pid][uid] = auto;
         updates[`rounds/${state.rk}/answers/${pid}/${uid}`] = auto;
+        updates[`rounds/${state.rk}/autos/${pid}/${uid}`] = true;
       }
     }
   }
-  const filled: RoundData = { ...rd, answers };
+  const autoFlags: Record<string, Record<string, boolean>> = {};
+  for (const key of Object.keys(updates)) {
+    const m = key.match(/autos\/([^/]+)\/([^/]+)$/);
+    if (m) (autoFlags[m[1]] ??= {})[m[2]] = true;
+  }
+  const filled: RoundData = { ...rd, answers, autos: autoFlags };
   if (isFinal(state)) {
     return {
       ...updates,

@@ -78,6 +78,7 @@ await awayCtx.setOffline(false);
 const seen = new Set();
 const phoneShots = new Set();
 let answerN = 0;
+let sawAuto = false;
 const start = Date.now();
 while (Date.now() - start < 240_000) {
   // Фаза на ТВ — по классу экрана
@@ -96,9 +97,12 @@ while (Date.now() - start < 240_000) {
     await tv.screenshot({ path: `${SHOTS}/tv-${seen.size.toString().padStart(2, '0')}-${phase.split('|')[0]}.png` });
   }
   if (phase.startsWith('end')) break;
+  if (!sawAuto && (await tv.getByText('автоответ').count())) sawAuto = true;
 
   for (const [i, p] of phones.entries()) {
     const ta = p.locator('textarea');
+    // Один игрок молчит весь первый раунд — ведущий должен подставить автоответ и не зависнуть.
+    if (i === N - 2 && phase.includes('Раунд 1')) continue;
     if (await ta.count()) {
       if (!phoneShots.has('answer')) {
         phoneShots.add('answer');
@@ -154,5 +158,6 @@ await browser.close();
 console.log('\nФазы на ТВ:', seen.size);
 console.log('Игра дошла до конца:', ended);
 console.log('Вернулись в лобби:', backToLobby);
+console.log('Автоответ показан на ТВ:', sawAuto);
 console.log('Ошибки в консоли:', errors.length ? errors : 'нет');
-process.exit(ended && backToLobby && awayShown && authorsCount === N && !errors.length ? 0 : 1);
+process.exit(ended && backToLobby && sawAuto && awayShown && authorsCount === N && !errors.length ? 0 : 1);
