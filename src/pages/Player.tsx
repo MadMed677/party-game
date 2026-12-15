@@ -89,7 +89,7 @@ function Message({ title, text }: { title: string; text: string }) {
 
 // ——— Вход ———
 
-function JoinForm({ room, code, uid }: { room: Room; code: string; uid: string }) {
+export function JoinForm({ room, code, uid }: { room: Room; code: string; uid: string }) {
   const taken = new Set(Object.values(room.players ?? {}).map((p) => p.avatar));
   const [name, setName] = useState(localStorage.getItem(NAME_KEY) ?? '');
   const [avatar, setAvatar] = useState(() => {
@@ -194,7 +194,7 @@ function PhoneLobby({ room, code, uid }: { room: Room; code: string; uid: string
 
 // ——— Ответы ———
 
-function PhoneAnswer({ room, code, uid }: { room: Room; code: string; uid: string }) {
+export function PhoneAnswer({ room, code, uid }: { room: Room; code: string; uid: string }) {
   const s = room.state;
   const rd = room.rounds?.[s.rk];
   const mine = rd ? myPrompts(room, uid) : [];
@@ -276,7 +276,7 @@ function PhoneAnswer({ room, code, uid }: { room: Room; code: string; uid: strin
 
 // ——— Голосование ———
 
-function PhoneVote({ room, code, uid }: { room: Room; code: string; uid: string }) {
+export function PhoneVote({ room, code, uid }: { room: Room; code: string; uid: string }) {
   const s = room.state;
   const rd = room.rounds?.[s.rk] as RoundData;
   const p = rd.prompts[s.pid];
@@ -405,7 +405,7 @@ function PhoneReveal({ room, uid }: { room: Room; uid: string }) {
   );
 }
 
-function PhoneScores({ room, code, uid }: { room: Room; code: string; uid: string }) {
+export function PhoneScores({ room, code, uid }: { room: Room; code: string; uid: string }) {
   const s = room.state;
   const board = leaderboard(room);
   const place = board.findIndex((b) => b.uid === uid) + 1;

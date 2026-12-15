@@ -3,11 +3,14 @@ import { isFirebaseConfigured } from './firebase';
 import Home from './pages/Home';
 import Tv from './pages/Tv';
 import Player from './pages/Player';
+import Demo from './pages/Demo';
 import { Snow } from './components';
 
 // Адреса: #/ — главная, #/tv/1234 — экран ТВ, #/1234 — телефон игрока.
-function parseHash(): { page: 'home' | 'tv' | 'play'; code: string } {
+function parseHash(): { page: 'home' | 'tv' | 'play' | 'demo'; code: string } {
   const h = location.hash.replace(/^#\/?/, '');
+  const demo = h.match(/^demo\/([\w-]+)/);
+  if (demo) return { page: 'demo', code: demo[1] };
   const tv = h.match(/^tv\/(\d{4})/);
   if (tv) return { page: 'tv', code: tv[1] };
   const play = h.match(/^(\d{4})/);
@@ -44,6 +47,7 @@ export default function App() {
       {route.page === 'tv' && <Tv key={route.code} code={route.code} />}
       {route.page === 'play' && <Player key={route.code} code={route.code} />}
       {route.page === 'home' && <Home />}
+      {route.page === 'demo' && <Demo screen={route.code} />}
     </>
   );
 }

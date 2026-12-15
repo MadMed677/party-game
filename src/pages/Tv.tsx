@@ -157,7 +157,7 @@ function useTvSounds(room: Room | null | undefined) {
   }, [left, s?.phase]);
 }
 
-function TvFooter({ room, code, onSkip }: { room: Room; code: string; onSkip: () => void }) {
+export function TvFooter({ room, code, onSkip }: { room: Room; code: string; onSkip: () => void }) {
   const [muted, setM] = useState(isMuted());
   return (
     <footer className="tv-footer">
@@ -196,7 +196,7 @@ function TvFooter({ room, code, onSkip }: { room: Room; code: string; onSkip: ()
 
 // ——— Лобби ———
 
-function Lobby({ room, code, onStart }: { room: Room; code: string; onStart: () => void }) {
+export function Lobby({ room, code, onStart }: { room: Room; code: string; onStart: () => void }) {
   const [qr, setQr] = useState('');
   const url = joinUrl(code);
   useEffect(() => {
@@ -256,7 +256,7 @@ function Lobby({ room, code, onStart }: { room: Room; code: string; onStart: () 
 
 // ——— Ответы ———
 
-function AnswerPhase({ room }: { room: Room }) {
+export function AnswerPhase({ room }: { room: Room }) {
   const s = room.state;
   const rd = room.rounds?.[s.rk];
   if (!rd) return null;
@@ -286,7 +286,7 @@ function AnswerPhase({ room }: { room: Room }) {
 
 // ——— Дуэль ———
 
-function DuelView({ room, reveal }: { room: Room; reveal?: boolean }) {
+export function DuelView({ room, reveal }: { room: Room; reveal?: boolean }) {
   const s = room.state;
   const rd = room.rounds?.[s.rk] as RoundData;
   const p = rd.prompts[s.pid];
@@ -352,7 +352,7 @@ function DuelView({ room, reveal }: { room: Room; reveal?: boolean }) {
 
 // ——— Финал ———
 
-function FinalView({ room, reveal }: { room: Room; reveal: boolean }) {
+export function FinalView({ room, reveal }: { room: Room; reveal: boolean }) {
   const s = room.state;
   const rd = room.rounds?.[s.rk] as RoundData;
   const answers = rd.answers?.final ?? {};
@@ -427,7 +427,7 @@ function Scoreboard({ room, gains }: { room: Room; gains?: Record<string, number
   );
 }
 
-function Scores({ room }: { room: Room }) {
+export function Scores({ room }: { room: Room }) {
   const s = room.state;
   return (
     <div className="phase scores-phase">
@@ -440,7 +440,7 @@ function Scores({ room }: { room: Room }) {
   );
 }
 
-function End({ room, onAgain }: { room: Room; onAgain: () => void }) {
+export function End({ room, onAgain }: { room: Room; onAgain: () => void }) {
   const board = leaderboard(room);
   const top = board[0];
   const winners = board.filter((b) => b.score === top?.score);

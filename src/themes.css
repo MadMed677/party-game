@@ -1,0 +1,419 @@
+/* Варианты оформления. Тема включается атрибутом data-theme на <html>: ?theme=neon в адресе. */
+
+/* ——— 1. Неоновое шоу ——— */
+[data-theme='neon'] {
+  --bg: #0b0118;
+  --bg2: #1a0433;
+  --text: #fdf7ff;
+  --muted: #b9a6d9;
+  --accent: #f9f871;
+  --on-accent: #1a0433;
+  --red: #ff2bd6;
+  --green: #00ffa3;
+  --card: rgba(255, 255, 255, 0.04);
+  --card-border: rgba(255, 43, 214, 0.55);
+  --soft: rgba(255, 255, 255, 0.08);
+  --input-bg: rgba(0, 0, 0, 0.45);
+  --header-bg: rgba(11, 1, 24, 0.85);
+  --radius: 22px;
+  --font: 'Manrope', system-ui, sans-serif;
+  --font-display: 'Russo One', 'Rubik', sans-serif;
+  --display-weight: 400;
+  --display-transform: uppercase;
+  --display-spacing: 0.02em;
+  --page-bg:
+    radial-gradient(900px 500px at 0% 0%, rgba(255, 43, 214, 0.35), transparent 60%),
+    radial-gradient(900px 600px at 100% 100%, rgba(0, 194, 255, 0.3), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 40px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 40px),
+    linear-gradient(180deg, var(--bg), var(--bg2));
+  --prompt-bg: #0b0118;
+  --prompt-text: #fff;
+  --prompt-shadow: 0 0 0 2px #00e5ff, 0 0 40px rgba(0, 229, 255, 0.55), inset 0 0 30px rgba(0, 229, 255, 0.15);
+  --primary-bg: linear-gradient(90deg, #ff2bd6, #7a00ff);
+  --primary-shadow: 0 0 30px rgba(255, 43, 214, 0.6);
+  --a-bg: linear-gradient(160deg, #00c2ff, #3d00b8);
+  --b-bg: linear-gradient(160deg, #ff2bd6, #ff6a00);
+  --glow: 0 0 80px rgba(249, 248, 113, 0.65);
+  --card-shadow: 0 0 24px rgba(255, 43, 214, 0.2);
+  --snow: #00e5ff;
+  --snow-opacity: 0.5;
+  --bar-bg: linear-gradient(90deg, #00e5ff, #ff2bd6);
+}
+[data-theme='neon'] .logo,
+[data-theme='neon'] .room-code {
+  text-shadow: 0 0 18px rgba(255, 43, 214, 0.9), 0 0 40px rgba(255, 43, 214, 0.5);
+}
+[data-theme='neon'] .logo em,
+[data-theme='neon'] .room-code {
+  color: #f9f871;
+  text-shadow: 0 0 18px rgba(249, 248, 113, 0.8);
+}
+[data-theme='neon'] .timer.big {
+  box-shadow: 0 0 30px rgba(249, 248, 113, 0.6);
+}
+
+/* ——— 2. Необрутализм ——— */
+[data-theme='brutal'] {
+  --bg: #fff4d6;
+  --bg2: #fff4d6;
+  --text: #111;
+  --muted: #5b5446;
+  --accent: #ffd400;
+  --on-accent: #111;
+  --red: #ff5c39;
+  --green: #00a86b;
+  --card: #fff;
+  --card-border: #111;
+  --soft: #f1e6c4;
+  --input-bg: #fff;
+  --header-bg: #fff4d6;
+  --radius: 14px;
+  --border-w: 3px;
+  --font: 'Manrope', system-ui, sans-serif;
+  --font-display: 'Unbounded', 'Rubik', sans-serif;
+  --display-weight: 900;
+  --display-spacing: -0.03em;
+  --page-bg:
+    radial-gradient(circle at 1px 1px, rgba(17, 17, 17, 0.12) 1.5px, transparent 0) 0 0 / 22px 22px,
+    #fff4d6;
+  --prompt-bg: #111;
+  --prompt-text: #fff;
+  --prompt-shadow: 8px 8px 0 #ff5c39;
+  --primary-bg: #ff5c39;
+  --primary-text: #111;
+  --primary-shadow: 5px 5px 0 #111;
+  --a-bg: #7ad7ff;
+  --b-bg: #ff9bd2;
+  --answer-text: #111;
+  --glow: 10px 10px 0 #111;
+  --card-shadow: 6px 6px 0 #111;
+  --snow: #111;
+  --snow-opacity: 0.12;
+  --bar-bg: #111;
+}
+[data-theme='brutal'] .btn,
+[data-theme='brutal'] .btn.primary,
+[data-theme='brutal'] .answer-card,
+[data-theme='brutal'] .vote-option,
+[data-theme='brutal'] .player-slot,
+[data-theme='brutal'] .final-card,
+[data-theme='brutal'] .chip,
+[data-theme='brutal'] .avatar-option,
+[data-theme='brutal'] .code-input,
+[data-theme='brutal'] .field input,
+[data-theme='brutal'] .answer-form textarea,
+[data-theme='brutal'] .mini-row,
+[data-theme='brutal'] .timer,
+[data-theme='brutal'] .round-label,
+[data-theme='brutal'] .qr-box,
+[data-theme='brutal'] .bar {
+  border: 3px solid #111;
+}
+[data-theme='brutal'] .btn,
+[data-theme='brutal'] .vote-option,
+[data-theme='brutal'] .player-slot,
+[data-theme='brutal'] .answer-card,
+[data-theme='brutal'] .mini-row,
+[data-theme='brutal'] .final-card {
+  box-shadow: 5px 5px 0 #111;
+}
+[data-theme='brutal'] .btn:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 2px 2px 0 #111;
+}
+[data-theme='brutal'] .vote-option.selected,
+[data-theme='brutal'] .avatar-option.selected {
+  background: var(--accent);
+}
+[data-theme='brutal'] .logo em {
+  background: var(--accent);
+  color: #111;
+  padding: 0 0.15em;
+  border: 3px solid #111;
+  transform: rotate(-2deg);
+  display: inline-block;
+}
+[data-theme='brutal'] .room-code {
+  color: #111;
+  text-shadow: 5px 5px 0 var(--accent);
+}
+[data-theme='brutal'] .tv-footer {
+  background: #fff;
+  border-top: 3px solid #111;
+}
+[data-theme='brutal'] .phone-header {
+  border-bottom: 3px solid #111;
+}
+[data-theme='brutal'] .points {
+  color: #111;
+}
+[data-theme='brutal'] .vs {
+  color: #111;
+  -webkit-text-stroke: 0;
+}
+[data-theme='brutal'] .timer.big {
+  border: 4px solid #111;
+  background: var(--accent);
+  box-shadow: 6px 6px 0 #111;
+}
+[data-theme='brutal'] .gain {
+  color: #00864f;
+}
+
+/* ——— 3. Советская открытка ——— */
+[data-theme='postcard'] {
+  --bg: #f3e4c4;
+  --bg2: #ead6ad;
+  --text: #3a1a10;
+  --muted: #7d5a43;
+  --accent: #c8102e;
+  --on-accent: #fff6e3;
+  --red: #c8102e;
+  --green: #1f6b4f;
+  --card: rgba(255, 250, 238, 0.75);
+  --card-border: #b8862f;
+  --soft: rgba(184, 134, 47, 0.18);
+  --input-bg: #fffaf0;
+  --header-bg: rgba(243, 228, 196, 0.92);
+  --radius: 10px;
+  --border-w: 2px;
+  --font: 'PT Sans', system-ui, sans-serif;
+  --font-display: 'Lobster', 'PT Serif', serif;
+  --display-weight: 400;
+  --display-spacing: 0;
+  --page-bg:
+    radial-gradient(1000px 500px at 50% -20%, rgba(255, 255, 255, 0.6), transparent 70%),
+    radial-gradient(circle at 20% 80%, rgba(184, 134, 47, 0.12), transparent 40%),
+    linear-gradient(180deg, var(--bg), var(--bg2));
+  --prompt-bg: #c8102e;
+  --prompt-text: #fff6e3;
+  --prompt-shadow: 0 0 0 4px #f3e4c4, 0 0 0 6px #b8862f, 0 14px 30px rgba(58, 26, 16, 0.3);
+  --primary-bg: #c8102e;
+  --primary-text: #fff6e3;
+  --primary-shadow: 0 6px 0 #8a0b20;
+  --a-bg: linear-gradient(160deg, #1f6b4f, #134433);
+  --b-bg: linear-gradient(160deg, #1d3f7a, #12264d);
+  --answer-text: #fff6e3;
+  --glow: 0 0 0 5px #f3e4c4, 0 0 0 8px #d4a017, 0 16px 40px rgba(58, 26, 16, 0.4);
+  --card-shadow: 0 8px 24px rgba(58, 26, 16, 0.12);
+  --snow: #d4a017;
+  --snow-opacity: 0.35;
+  --bar-bg: linear-gradient(90deg, #1f6b4f, #c8102e);
+}
+[data-theme='postcard'] .prompt-card,
+[data-theme='postcard'] .answer-text {
+  font-family: 'PT Serif', serif;
+  font-weight: 700;
+}
+[data-theme='postcard'] .logo {
+  color: #c8102e;
+  font-weight: 400;
+  text-shadow: 2px 2px 0 #f3e4c4, 4px 4px 0 rgba(184, 134, 47, 0.6);
+}
+[data-theme='postcard'] .logo em {
+  color: #1f6b4f;
+}
+[data-theme='postcard'] .room-code {
+  color: #c8102e;
+  text-shadow: 3px 3px 0 rgba(184, 134, 47, 0.5);
+}
+[data-theme='postcard'] .answer-card,
+[data-theme='postcard'] .final-card {
+  border: 2px solid #d4a017;
+}
+[data-theme='postcard'] .vs,
+[data-theme='postcard'] .points {
+  color: #d4a017;
+}
+[data-theme='postcard'] .round-label {
+  background: #1f6b4f;
+  color: #fff6e3;
+  font-family: 'PT Sans', sans-serif;
+}
+[data-theme='postcard'] .tv-footer {
+  background: rgba(58, 26, 16, 0.08);
+}
+[data-theme='postcard'] .timer.big {
+  border-color: #c8102e;
+  background: #fffaf0;
+}
+
+/* ——— 4. Северное сияние (светлая) ——— */
+[data-theme='aurora'] {
+  --bg: #f3f5ff;
+  --bg2: #eef0fb;
+  --text: #171b34;
+  --muted: #5d6385;
+  --accent: #6c4cf5;
+  --on-accent: #fff;
+  --red: #ff4d7d;
+  --green: #00a37a;
+  --card: rgba(255, 255, 255, 0.6);
+  --card-border: rgba(255, 255, 255, 0.95);
+  --soft: rgba(108, 76, 245, 0.1);
+  --input-bg: rgba(255, 255, 255, 0.85);
+  --header-bg: rgba(243, 245, 255, 0.8);
+  --radius: 26px;
+  --font: 'Manrope', system-ui, sans-serif;
+  --font-display: 'Manrope', system-ui, sans-serif;
+  --display-weight: 800;
+  --display-spacing: -0.035em;
+  --page-bg:
+    radial-gradient(700px 500px at 10% 10%, rgba(125, 249, 210, 0.55), transparent 60%),
+    radial-gradient(800px 600px at 90% 0%, rgba(167, 139, 250, 0.55), transparent 60%),
+    radial-gradient(800px 600px at 70% 100%, rgba(255, 170, 200, 0.55), transparent 60%),
+    #f3f5ff;
+  --prompt-bg: rgba(255, 255, 255, 0.92);
+  --prompt-text: #171b34;
+  --prompt-shadow: 0 20px 60px rgba(76, 60, 160, 0.18);
+  --primary-bg: linear-gradient(135deg, #6c4cf5, #00b4d8);
+  --primary-shadow: 0 12px 30px rgba(108, 76, 245, 0.35);
+  --a-bg: linear-gradient(160deg, rgba(161, 196, 253, 0.85), rgba(194, 233, 251, 0.85));
+  --b-bg: linear-gradient(160deg, rgba(251, 194, 235, 0.85), rgba(166, 193, 238, 0.85));
+  --answer-text: #171b34;
+  --glow: 0 0 0 3px #6c4cf5, 0 24px 60px rgba(108, 76, 245, 0.35);
+  --card-shadow: 0 10px 40px rgba(76, 60, 160, 0.1);
+  --snow: #a59bff;
+  --snow-opacity: 0.45;
+  --bar-bg: linear-gradient(90deg, #7df9d2, #6c4cf5, #ff8ab4);
+}
+[data-theme='aurora'] .answer-card,
+[data-theme='aurora'] .vote-option,
+[data-theme='aurora'] .player-slot,
+[data-theme='aurora'] .final-card {
+  backdrop-filter: blur(14px);
+  box-shadow: 0 10px 40px rgba(76, 60, 160, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+}
+[data-theme='aurora'] .logo em,
+[data-theme='aurora'] .room-code {
+  background: linear-gradient(90deg, #6c4cf5, #00b4d8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+}
+[data-theme='aurora'] .vs {
+  color: #6c4cf5;
+}
+[data-theme='aurora'] .points {
+  color: #6c4cf5;
+}
+[data-theme='aurora'] .tv-footer {
+  background: rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(10px);
+}
+[data-theme='aurora'] .timer.big {
+  background: rgba(255, 255, 255, 0.8);
+}
+
+/* ——— 5. Чёрный минимализм ——— */
+[data-theme='mono'] {
+  --bg: #0a0a0a;
+  --bg2: #0a0a0a;
+  --text: #f2f0eb;
+  --muted: #8a8780;
+  --accent: #ff4d00;
+  --on-accent: #0a0a0a;
+  --red: #ff4d00;
+  --green: #c6ff00;
+  --card: transparent;
+  --card-border: #2e2e2e;
+  --soft: #1c1c1c;
+  --input-bg: #141414;
+  --header-bg: rgba(10, 10, 10, 0.92);
+  --radius: 0px;
+  --font: 'Inter Tight', 'Inter', system-ui, sans-serif;
+  --font-display: 'Inter Tight', 'Inter', system-ui, sans-serif;
+  --display-weight: 900;
+  --display-transform: uppercase;
+  --display-spacing: -0.04em;
+  --page-bg: #0a0a0a;
+  --prompt-bg: #f2f0eb;
+  --prompt-text: #0a0a0a;
+  --prompt-shadow: none;
+  --primary-bg: #ff4d00;
+  --primary-text: #0a0a0a;
+  --primary-shadow: none;
+  --a-bg: #161616;
+  --b-bg: #161616;
+  --answer-text: #f2f0eb;
+  --glow: inset 0 0 0 3px #ff4d00;
+  --card-shadow: none;
+  --snow: #f2f0eb;
+  --snow-opacity: 0.18;
+  --bar-bg: #ff4d00;
+}
+[data-theme='mono'] .prompt-card {
+  text-align: left;
+  font-size: 1.5rem;
+  letter-spacing: -0.03em;
+}
+[data-theme='mono'] .tv .prompt-card {
+  font-size: 2.8em;
+}
+[data-theme='mono'] .answer-card {
+  border: 1px solid #2e2e2e;
+  text-align: left;
+  align-items: flex-start;
+}
+[data-theme='mono'] .answer-card .answer-meta {
+  align-items: flex-start;
+}
+[data-theme='mono'] .answer-card.winner {
+  transform: none;
+  border-color: #ff4d00;
+}
+[data-theme='mono'] .vs {
+  color: #ff4d00;
+  font-size: 1.6em;
+}
+[data-theme='mono'] .room-code {
+  color: #f2f0eb;
+  text-shadow: none;
+  letter-spacing: 0.05em;
+}
+[data-theme='mono'] .logo em {
+  color: #ff4d00;
+}
+[data-theme='mono'] .logo-bowl {
+  animation: none;
+}
+[data-theme='mono'] .avatar,
+[data-theme='mono'] .chip,
+[data-theme='mono'] .timer,
+[data-theme='mono'] .round-label,
+[data-theme='mono'] .bonus-badge,
+[data-theme='mono'] .bar,
+[data-theme='mono'] .bar-fill {
+  border-radius: 0;
+}
+[data-theme='mono'] .timer.big {
+  border: 3px solid #f2f0eb;
+}
+[data-theme='mono'] .round-label {
+  background: transparent;
+  color: #ff4d00;
+  padding: 0;
+  letter-spacing: 0.2em;
+}
+[data-theme='mono'] .vote-option.selected {
+  background: #ff4d00;
+  color: #0a0a0a;
+  border-color: #ff4d00;
+}
+[data-theme='mono'] .tv-footer {
+  background: transparent;
+  border-top: 1px solid #2e2e2e;
+}
+[data-theme='brutal'] .note,
+[data-theme='brutal'] .phone-score {
+  color: #111;
+}
+[data-theme='brutal'] .note {
+  background: var(--accent);
+  border: 3px solid #111;
+  border-radius: 10px;
+  padding: 6px 10px;
+}

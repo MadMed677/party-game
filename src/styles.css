@@ -10,7 +10,36 @@
   --green: #3ddc97;
   --blue: #5ab0ff;
   --radius: 18px;
-  font-family: 'Rubik', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font: 'Rubik', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: var(--font);
+  --display-weight: 900;
+  --display-transform: none;
+  --display-spacing: -0.02em;
+  --page-bg:
+    radial-gradient(1200px 600px at 10% -10%, rgba(90, 176, 255, 0.22), transparent 60%),
+    radial-gradient(900px 600px at 110% 110%, rgba(255, 77, 109, 0.18), transparent 60%),
+    linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%);
+  --soft: rgba(255, 255, 255, 0.12);
+  --input-bg: rgba(0, 0, 0, 0.25);
+  --header-bg: rgba(11, 21, 48, 0.85);
+  --prompt-bg: #fff;
+  --prompt-text: #0b1530;
+  --accent: var(--gold);
+  --on-accent: #0b1530;
+  --primary-bg: linear-gradient(135deg, var(--red), #ff8a3d);
+  --primary-text: #fff;
+  --primary-shadow: 0 8px 24px rgba(255, 77, 109, 0.35);
+  --a-bg: linear-gradient(160deg, #2a4fa8, #1b3270);
+  --b-bg: linear-gradient(160deg, #a82a55, #701b39);
+  --answer-text: #fff;
+  --glow: 0 0 60px rgba(255, 204, 77, 0.45);
+  --card-shadow: none;
+  --prompt-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  --border-w: 1px;
+  --snow: #fff;
+  --snow-opacity: 0.55;
+  --bar-bg: linear-gradient(90deg, var(--blue), var(--gold));
+  font-family: var(--font);
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
@@ -29,17 +58,33 @@ body,
 
 body {
   min-height: 100dvh;
-  background:
-    radial-gradient(1200px 600px at 10% -10%, rgba(90, 176, 255, 0.22), transparent 60%),
-    radial-gradient(900px 600px at 110% 110%, rgba(255, 77, 109, 0.18), transparent 60%),
-    linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%);
+  background: var(--page-bg);
+  color: var(--text);
   background-attachment: fixed;
 }
 
 h1,
+h2,
+.logo,
+.room-code,
+.prompt-card,
+.answer-text,
+.big-number,
+.timer,
+.vs,
+.points,
+.jinx,
+.round-label,
+.bonus-badge {
+  font-family: var(--font-display);
+}
+h1,
 h2 {
   margin: 0.2em 0;
   line-height: 1.15;
+  font-weight: var(--display-weight);
+  text-transform: var(--display-transform);
+  letter-spacing: var(--display-spacing);
 }
 
 button {
@@ -64,7 +109,7 @@ textarea {
 }
 
 .note {
-  color: var(--gold);
+  color: var(--accent);
 }
 
 .spacer {
@@ -83,8 +128,8 @@ textarea {
   position: absolute;
   top: -20px;
   border-radius: 50%;
-  background: #fff;
-  opacity: 0.55;
+  background: var(--snow);
+  opacity: var(--snow-opacity);
   animation: fall linear infinite;
 }
 @keyframes fall {
@@ -108,7 +153,7 @@ textarea {
 
 /* ——— Кнопки и карточки ——— */
 .btn {
-  border: 1px solid var(--card-border);
+  border: var(--border-w) solid var(--card-border);
   background: var(--card);
   padding: 12px 20px;
   border-radius: 14px;
@@ -124,10 +169,10 @@ textarea {
   cursor: default;
 }
 .btn.primary {
-  background: linear-gradient(135deg, var(--red), #ff8a3d);
+  background: var(--primary-bg);
   border-color: transparent;
-  color: #fff;
-  box-shadow: 0 8px 24px rgba(255, 77, 109, 0.35);
+  color: var(--primary-text);
+  box-shadow: var(--primary-shadow);
 }
 .btn.big {
   padding: 16px 28px;
@@ -144,10 +189,11 @@ textarea {
 
 .card {
   background: var(--card);
-  border: 1px solid var(--card-border);
+  border: var(--border-w) solid var(--card-border);
   border-radius: var(--radius);
   padding: 20px;
   backdrop-filter: blur(8px);
+  box-shadow: var(--card-shadow);
 }
 
 /* ——— Лого ——— */
@@ -162,7 +208,7 @@ textarea {
 }
 .logo em {
   font-style: normal;
-  color: var(--gold);
+  color: var(--accent);
 }
 .logo-bowl {
   display: inline-block;
@@ -217,7 +263,7 @@ textarea {
   padding: 12px;
   border-radius: 14px;
   border: 2px solid var(--card-border);
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--input-bg);
   color: var(--text);
   width: 100%;
 }
@@ -243,7 +289,7 @@ textarea {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--soft);
   flex: none;
 }
 .avatar.sm {
@@ -268,7 +314,7 @@ textarea {
   padding: 4px 12px 4px 4px;
   border-radius: 999px;
   background: var(--card);
-  border: 1px solid var(--card-border);
+  border: var(--border-w) solid var(--card-border);
   font-weight: 600;
 }
 .chip.dim,
@@ -296,7 +342,7 @@ textarea {
   justify-content: center;
   font-weight: 800;
   font-size: 1.3rem;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--soft);
   font-variant-numeric: tabular-nums;
 }
 .timer.big {
@@ -304,7 +350,7 @@ textarea {
   height: 120px;
   border-radius: 60px;
   font-size: 3.6rem;
-  border: 4px solid var(--gold);
+  border: 4px solid var(--accent);
 }
 .timer.urgent {
   color: #fff;
@@ -320,22 +366,22 @@ textarea {
 
 /* ——— Задание ——— */
 .prompt-card {
-  background: #fff;
-  color: var(--bg);
+  background: var(--prompt-bg);
+  color: var(--prompt-text);
   border-radius: var(--radius);
   padding: 18px 22px;
   font-weight: 800;
   font-size: 1.3rem;
   line-height: 1.25;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--prompt-shadow);
   text-align: center;
 }
 .round-label {
   display: inline-block;
   padding: 6px 16px;
   border-radius: 999px;
-  background: var(--gold);
-  color: var(--bg);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -360,7 +406,7 @@ textarea {
   align-items: center;
   gap: 14px;
   padding: 10px 24px;
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--input-bg);
 }
 .toast {
   position: fixed;
@@ -411,7 +457,7 @@ textarea {
   font-size: 6vw;
   font-weight: 900;
   letter-spacing: 0.15em;
-  color: var(--gold);
+  color: var(--accent);
   line-height: 1;
   text-shadow: 0 6px 30px rgba(255, 204, 77, 0.35);
 }
@@ -433,7 +479,7 @@ textarea {
   padding: 1vw 0.5vw;
   border-radius: var(--radius);
   background: var(--card);
-  border: 1px solid var(--card-border);
+  border: var(--border-w) solid var(--card-border);
   font-weight: 600;
   position: relative;
   cursor: pointer;
@@ -460,8 +506,8 @@ textarea {
   position: absolute;
   top: 6px;
   right: 8px;
-  background: var(--gold);
-  color: var(--bg);
+  background: var(--accent);
+  color: var(--on-accent);
   border-radius: 8px;
   padding: 1px 6px;
   font-weight: 800;
@@ -519,9 +565,10 @@ textarea {
   align-self: center;
   font-weight: 900;
   font-size: 2.4em;
-  color: var(--gold);
+  color: var(--accent);
 }
 .answer-card {
+  color: var(--answer-text);
   border-radius: var(--radius);
   padding: 1.2em;
   display: flex;
@@ -534,16 +581,16 @@ textarea {
   animation: slide-in 0.5s cubic-bezier(0.3, 1.3, 0.5, 1) both;
 }
 .answer-card.a {
-  background: linear-gradient(160deg, #2a4fa8, #1b3270);
+  background: var(--a-bg);
 }
 .answer-card.b {
-  background: linear-gradient(160deg, #a82a55, #701b39);
+  background: var(--b-bg);
   animation-delay: 0.25s;
 }
 .answer-card.winner {
   transform: scale(1.05);
-  border-color: var(--gold);
-  box-shadow: 0 0 60px rgba(255, 204, 77, 0.45);
+  border-color: var(--accent);
+  box-shadow: var(--glow);
 }
 @keyframes slide-in {
   from {
@@ -571,11 +618,11 @@ textarea {
 .points {
   font-size: 2em;
   font-weight: 900;
-  color: var(--gold);
+  color: var(--accent);
 }
 .bonus-badge {
-  background: var(--gold);
-  color: var(--bg);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 900;
   padding: 0.3em 0.9em;
   border-radius: 999px;
@@ -584,7 +631,7 @@ textarea {
 .jinx {
   font-size: 2em;
   font-weight: 900;
-  color: var(--gold);
+  color: var(--accent);
   animation: pop 0.5s both;
 }
 .vote-status {
@@ -617,8 +664,8 @@ textarea {
   font-size: 1.5em;
 }
 .final-card.winner {
-  border-color: var(--gold);
-  box-shadow: 0 0 50px rgba(255, 204, 77, 0.4);
+  border-color: var(--accent);
+  box-shadow: var(--glow);
 }
 .final-card .answer-meta {
   flex-direction: row;
@@ -635,8 +682,8 @@ textarea {
   width: 1.6em;
   height: 1.6em;
   border-radius: 50%;
-  background: var(--gold);
-  color: var(--bg);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 800;
   font-size: 0.9em;
   flex: none;
@@ -665,7 +712,7 @@ textarea {
 }
 .place {
   font-weight: 900;
-  color: var(--gold);
+  color: var(--accent);
 }
 .score-name {
   overflow: hidden;
@@ -681,7 +728,7 @@ textarea {
 .bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--blue), var(--gold));
+  background: var(--bar-bg);
   transition: width 1s ease-out;
 }
 .score {
@@ -753,7 +800,7 @@ textarea {
   align-items: center;
   gap: 10px;
   padding: 10px 16px;
-  background: rgba(11, 21, 48, 0.85);
+  background: var(--header-bg);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--card-border);
 }
@@ -762,7 +809,7 @@ textarea {
 }
 .phone-score {
   font-weight: 800;
-  color: var(--gold);
+  color: var(--accent);
 }
 .phone-main {
   flex: 1;
@@ -782,7 +829,7 @@ textarea {
 .big-number {
   font-size: 2.6rem;
   font-weight: 900;
-  color: var(--gold);
+  color: var(--accent);
   margin: 0;
 }
 
@@ -806,7 +853,7 @@ textarea {
   padding: 12px 14px;
   border-radius: 14px;
   border: 2px solid var(--card-border);
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--input-bg);
   color: var(--text);
 }
 .avatar-picker {
@@ -823,7 +870,7 @@ textarea {
   cursor: pointer;
 }
 .avatar-option.selected {
-  border-color: var(--gold);
+  border-color: var(--accent);
   background: rgba(255, 204, 77, 0.2);
 }
 .avatar-option:disabled {
@@ -841,7 +888,7 @@ textarea {
   padding: 14px;
   border-radius: 14px;
   border: 2px solid var(--card-border);
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--input-bg);
   color: var(--text);
   resize: none;
 }
@@ -849,7 +896,7 @@ textarea {
 .field input:focus,
 .code-input:focus {
   outline: none;
-  border-color: var(--gold);
+  border-color: var(--accent);
 }
 .answer-footer {
   display: flex;
@@ -881,7 +928,7 @@ textarea {
   overflow-wrap: anywhere;
 }
 .vote-option.selected {
-  border-color: var(--gold);
+  border-color: var(--accent);
   background: rgba(255, 204, 77, 0.18);
 }
 .vote-option.mine {
@@ -909,7 +956,7 @@ textarea {
   font-weight: 600;
 }
 .mini-row.me {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--accent);
 }
 
 @media (max-width: 900px) {
