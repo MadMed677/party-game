@@ -9,6 +9,7 @@
     "emulators": "firebase emulators:start --only auth,database --project demo-party",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
+    "test": "node --experimental-strip-types --test tests/poker.test.mjs",
     "test:e2e": "node tests/e2e.mjs",
     "test:ci": "firebase emulators:exec --only auth,database --project demo-party \"node scripts/e2e-ci.mjs\""
   },

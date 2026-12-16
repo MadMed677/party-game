@@ -1,7 +1,8 @@
 // Логика ведущего. Её выполняет только вкладка ТВ: функции получают текущее состояние комнаты
 // и возвращают изменения для одного атомарного update() в Realtime Database.
+import { POKER_MIN_PLAYERS, finishPoker, newPoker, normalizePoker, pokerTick } from './poker';
 import { AUTO_ANSWERS, CUSTOM_PROMPTS, FINAL_PROMPTS, PROMPTS } from './prompts';
-import type { DuelResult, FinalResult, GameState, Prompt, Room, RoundData } from './types';
+import type { DuelResult, FinalResult, GameMode, GameState, Prompt, Room, RoundData } from './types';
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 10;
@@ -173,6 +174,8 @@ export function resetToLobby(room: Room): Updates {
   return {
     rounds: null,
     scores: null,
+    poker: null,
+    pokerAct: null,
     control: null,
     state: { ...initialState(), game: (room.state.game ?? 1) + 1 },
   };
@@ -340,8 +343,10 @@ export function nextStep(room: Room, now: number): Updates | null {
 
   switch (state.phase) {
     case 'lobby': {
+      if (control?.action === 'mode') return { mode: control.mode === 'poker' ? 'poker' : 'quip', control: null };
       if (control?.action === 'start') {
-        if (activeIds(room, now).length >= MIN_PLAYERS) return startGame(room, now);
+        if (control.mode) room = { ...room, mode: control.mode };
+        if (activeIds(room, now).length >= minPlayers(room)) return startSelected(room, now);
         return { control: null };
       }
       if (control) return { control: null };
@@ -351,6 +356,11 @@ export function nextStep(room: Room, now: number): Updates | null {
       if (control?.action === 'again') return resetToLobby(room);
       if (control) return { control: null };
       return null;
+    }
+    case 'poker': {
+      if (control?.action === 'again' && room.poker?.over) return resetToLobby(room);
+      if (control) return { control: null };
+      return pokerStep(room, now);
     }
   }
 
@@ -397,6 +407,7 @@ export function nextStep(room: Room, now: number): Updates | null {
 /** Кнопка «Дальше» на ТВ: закончить текущую фазу прямо сейчас. */
 export function skipPhase(room: Room, now: number): Updates | null {
   if (room.state.deadline <= 0) return null;
+  if (room.state.phase === 'poker' && room.poker) return pokerStep({ ...room, poker: { ...room.poker, deadline: now } }, now);
   return nextStep({ ...room, state: { ...room.state, deadline: now } }, now);
 }
 
@@ -431,4 +442,67 @@ export function myPrompts(room: Room, uid: string): string[] {
 /** Свободный код комнаты из 4 цифр. */
 export function randomCode(): string {
   return String(Math.floor(1000 + Math.random() * 9000));
+}
+
+// ——— Выбор игры и покер ———
+
+export const MODES: { id: GameMode; title: string; emoji: string; min: number; about: string }[] = [
+  { id: 'quip', title: 'Мордой в оливье', emoji: '🥗', min: MIN_PLAYERS, about: 'Смешные ответы и голосование' },
+  { id: 'poker', title: 'Покер', emoji: '🃏', min: POKER_MIN_PLAYERS, about: 'Техасский холдем на фишки' },
+];
+
+export const modeOf = (room: Room): GameMode => room.mode ?? 'quip';
+export const minPlayers = (room: Room) => MODES.find((m) => m.id === modeOf(room))!.min;
+
+export function startSelected(room: Room, now: number): Updates {
+  return modeOf(room) === 'poker' ? startPoker(room, now) : startGame(room, now);
+}
+
+export function startPoker(room: Room, now: number): Updates {
+  const poker = newPoker(activeIds(room, now), now);
+  return clean({
+    mode: 'poker',
+    poker,
+    pokerAct: null,
+    control: null,
+    rounds: null,
+    scores: null,
+    state: { ...room.state, phase: 'poker', round: 0, rk: '', pid: '', duel: 0, deadline: 0 },
+  });
+}
+
+/** Сколько игроков на связи прямо сейчас (без 💤). */
+function onlineIds(room: Room): string[] {
+  return playerIds(room).filter((uid) => room.presence?.[uid] === true);
+}
+
+export function pokerStep(room: Room, now: number): Updates | null {
+  const p = normalizePoker(room.poker);
+  if (!p) return { state: initialState() };
+  const res = pokerTick(p, {
+    now,
+    speed: room.speed ?? 1,
+    players: playerIds(room),
+    active: activeIds(room, now),
+    online: onlineIds(room),
+    acts: room.pokerAct ?? {},
+  });
+  const u: Updates = {};
+  if (res.state) {
+    u.poker = clean(res.state);
+    if (res.state.deadline !== room.state.deadline) u['state/deadline'] = res.state.deadline;
+  }
+  for (const uid of res.clear) u[`pokerAct/${uid}`] = null;
+  return Object.keys(u).length ? u : null;
+}
+
+export function endPoker(room: Room): Updates | null {
+  const p = normalizePoker(room.poker);
+  if (!p) return null;
+  return { poker: clean(finishPoker(p)), 'state/deadline': 0, pokerAct: null };
+}
+
+/** Firebase не принимает undefined — убираем. */
+function clean<T>(x: T): T {
+  return JSON.parse(JSON.stringify(x));
 }

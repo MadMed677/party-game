@@ -20,15 +20,20 @@ import {
   promptAuthors,
   roundGains,
   skipPhase,
-  startGame,
   resetToLobby,
   finalVoteLimit,
+  MODES,
+  modeOf,
+  minPlayers,
+  startSelected,
+  endPoker,
   type Updates,
 } from '../game';
+import { PokerTv } from './Poker';
 import { isMuted, setMuted, sfx, unlockAudio } from '../sound';
 import { Avatar, Logo, PlayerChip, Timer, plural } from '../components';
 import { go } from '../App';
-import type { Room, RoundData } from '../types';
+import type { GameMode, Room, RoundData } from '../types';
 
 export function joinUrl(code: string) {
   return `${location.origin}${location.pathname}#/${code}`;
@@ -103,7 +108,10 @@ export default function Tv({ code }: { code: string }) {
   const s = room.state;
   return (
     <div className="screen tv" onClick={unlockAudio}>
-      {s.phase === 'lobby' && <Lobby room={room} code={code} onStart={() => apply(startGame(room, serverNow()))} />}
+      {s.phase === 'lobby' && (
+        <Lobby room={room} code={code} onStart={() => apply(startSelected(room, serverNow()))} onMode={(mode) => apply({ mode })} />
+      )}
+      {s.phase === 'poker' && <PokerTv room={room} onEnd={() => apply(endPoker(room))} onAgain={() => apply(resetToLobby(room))} />}
       {s.phase === 'answer' && <AnswerPhase room={room} />}
       {(s.phase === 'vote' || s.phase === 'reveal') && !isFinal(s) && (
         <DuelView key={s.rk + s.pid} room={room} reveal={s.phase === 'reveal'} />
@@ -204,7 +212,7 @@ export function TvFooter({ room, code, onSkip }: { room: Room; code: string; onS
 
 // ——— Лобби ———
 
-export function Lobby({ room, code, onStart }: { room: Room; code: string; onStart: () => void }) {
+export function Lobby({ room, code, onStart, onMode }: { room: Room; code: string; onStart: () => void; onMode?: (m: GameMode) => void }) {
   const [qr, setQr] = useState('');
   const url = joinUrl(code);
   useEffect(() => {
@@ -212,7 +220,9 @@ export function Lobby({ room, code, onStart }: { room: Room; code: string; onSta
   }, [url]);
   const now = useNow(1000);
   const ids = playerIds(room);
-  const canStart = activeIds(room, now).length >= MIN_PLAYERS;
+  const min = minPlayers(room);
+  const canStart = activeIds(room, now).length >= min;
+  const mode = modeOf(room);
   const vip = vipId(room, now);
 
   async function kick(uid: string) {
@@ -257,8 +267,17 @@ export function Lobby({ room, code, onStart }: { room: Room; code: string; onSta
             );
           })}
         </div>
+        <div className="mode-picker">
+          {MODES.map((m) => (
+            <button key={m.id} className={`mode-option${m.id === mode ? ' selected' : ''}`} onClick={() => onMode?.(m.id)}>
+              <span className="mode-emoji">{m.emoji}</span>
+              <b>{m.title}</b>
+              <small>{m.about}</small>
+            </button>
+          ))}
+        </div>
         <button className="btn primary big" disabled={!canStart} onClick={onStart}>
-          {canStart ? 'Все в сборе — поехали! 🚀' : `Нужно минимум ${MIN_PLAYERS} игрока`}
+          {canStart ? 'Все в сборе — поехали! 🚀' : `Нужно минимум ${min} ${plural(min, 'игрок', 'игрока', 'игроков')}`}
         </button>
         <p className="muted small-note">VIP тоже может начать игру со своего телефона.</p>
       </div>

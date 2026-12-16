@@ -6,7 +6,6 @@ import {
   ANSWER_MAX,
   FINAL_ROUND,
   MAX_PLAYERS,
-  MIN_PLAYERS,
   finalVoteLimit,
   isFinal,
   leaderboard,
@@ -15,11 +14,15 @@ import {
   promptAuthors,
   roundGains,
   vipId,
+  MODES,
+  modeOf,
+  minPlayers,
 } from '../game';
+import { PokerPhone } from './Poker';
 import { AVATARS, Avatar, Logo, PlayerChip, Timer, plural } from '../components';
 import { go } from '../App';
 import { stableOrder } from './Tv';
-import type { Room, RoundData } from '../types';
+import type { GameMode, Room, RoundData } from '../types';
 
 const NAME_KEY = 'party-name';
 const AVATAR_KEY = 'party-avatar';
@@ -58,8 +61,8 @@ export default function Player({ code }: { code: string }) {
         <Avatar player={me} />
         <span className="phone-name">{me.name}</span>
         <span className="spacer" />
-        {s.phase !== 'lobby' && <span className="phone-score">{score} оч.</span>}
-        {s.deadline > 0 && <Timer deadline={s.deadline} />}
+        {s.phase !== 'lobby' && s.phase !== 'poker' && <span className="phone-score">{score} оч.</span>}
+        {s.deadline > 0 && (s.phase !== 'poker' || room.poker?.toAct === uid) && <Timer deadline={s.deadline} />}
       </header>
       <main className="phone-main">
         {s.phase === 'lobby' && <PhoneLobby room={room} code={code} uid={uid} />}
@@ -68,6 +71,7 @@ export default function Player({ code }: { code: string }) {
         {s.phase === 'vote' && isFinal(s) && <PhoneFinalVote key={s.game} room={room} code={code} uid={uid} />}
         {s.phase === 'reveal' && <PhoneReveal room={room} uid={uid} />}
         {(s.phase === 'scores' || s.phase === 'end') && <PhoneScores room={room} code={code} uid={uid} />}
+        {s.phase === 'poker' && <PokerPhone room={room} code={code} uid={uid} />}
       </main>
     </div>
   );
@@ -124,7 +128,8 @@ export function JoinForm({ room, code, uid }: { room: Room; code: string; uid: s
       <form className="join-form" onSubmit={join}>
         <Logo small />
         <p className="muted">Комната {code}</p>
-        {room.state.phase !== 'lobby' && <p className="note">Игра уже идёт — ты сможешь голосовать, а задания получишь со следующего раунда.</p>}
+        {room.state.phase === 'poker' && <p className="note">Идёт покер — пока открыты ребаи, сядешь за стол со следующей раздачи.</p>}
+        {room.state.phase !== 'lobby' && room.state.phase !== 'poker' && <p className="note">Игра уже идёт — ты сможешь голосовать, а задания получишь со следующего раунда.</p>}
         <label className="field">
           <span>Как тебя зовут?</span>
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={16} placeholder="Имя" autoFocus />
@@ -161,13 +166,16 @@ function PhoneLobby({ room, code, uid }: { room: Room; code: string; uid: string
   const isVip = vipId(room, now) === uid;
   const online = activeIds(room, now);
   const [error, setError] = useState('');
-  async function start() {
+  const mode = modeOf(room);
+  const min = minPlayers(room);
+  async function control(action: 'start' | 'mode', m: GameMode = mode) {
     try {
-      await set(ref(db, `rooms/${code}/control`), { action: 'start', by: uid });
+      await set(ref(db, `rooms/${code}/control`), { action, by: uid, mode: m });
     } catch (e) {
       setError(errorText(e));
     }
   }
+  const current = MODES.find((m) => m.id === mode)!;
   return (
     <div className="phone-center">
       <h2>Ты в игре! 🎉</h2>
@@ -177,13 +185,25 @@ function PhoneLobby({ room, code, uid }: { room: Room; code: string; uid: string
           <PlayerChip key={id} player={room.players?.[id]} />
         ))}
       </div>
-      {isVip && (
+      {isVip ? (
         <>
-          <p className="note">Ты VIP — можешь начать игру, когда все соберутся.</p>
-          <button className="btn primary big" disabled={online.length < MIN_PLAYERS} onClick={start}>
-            {online.length < MIN_PLAYERS ? `Нужно минимум ${MIN_PLAYERS} игрока` : 'Все в сборе — поехали! 🚀'}
+          <p className="note">Ты VIP — выбери игру и начни, когда все соберутся.</p>
+          <div className="mode-picker phone">
+            {MODES.map((m) => (
+              <button key={m.id} className={`mode-option${m.id === mode ? ' selected' : ''}`} onClick={() => control('mode', m.id)}>
+                <span className="mode-emoji">{m.emoji}</span>
+                <b>{m.title}</b>
+              </button>
+            ))}
+          </div>
+          <button className="btn primary big" disabled={online.length < min} onClick={() => control('start')}>
+            {online.length < min ? `Нужно минимум ${min} ${plural(min, 'игрок', 'игрока', 'игроков')}` : 'Все в сборе — поехали! 🚀'}
           </button>
         </>
+      ) : (
+        <p className="note">
+          Играем в {current.emoji} {current.title}
+        </p>
       )}
       {error && <p className="error">{error}</p>}
       <button className="btn ghost small" onClick={() => remove(ref(db, `rooms/${code}/players/${uid}`)).then(() => go(''))}>

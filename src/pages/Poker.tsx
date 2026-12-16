@@ -1,0 +1,447 @@
+import { useEffect, useRef, useState } from 'react';
+import { ref, set } from 'firebase/database';
+import { db, errorText } from '../firebase';
+import { secondsLeft, useNow } from '../hooks';
+import { vipId } from '../game';
+import {
+  BLINDS,
+  LEVEL_MS,
+  REBUY_LEVELS,
+  RANK_LABEL,
+  SUIT_SYMBOL,
+  START_STACK,
+  canRebuy,
+  isRed,
+  normalizePoker,
+  pokerStandings,
+  potTotal,
+  type ActType,
+  type PokerState,
+} from '../poker';
+import { sfx } from '../sound';
+import { Avatar, PlayerChip } from '../components';
+import type { Room } from '../types';
+
+// ——— Карты ———
+
+export function PlayingCard({ card, back, size = 'md', dim, hl }: { card?: string; back?: boolean; size?: 'sm' | 'md' | 'lg'; dim?: boolean; hl?: boolean }) {
+  if (back || !card) return <span className={`pcard back ${size}`} />;
+  const rank = RANK_LABEL[card[0]] ?? card[0];
+  return (
+    <span className={`pcard ${size}${isRed(card) ? ' red' : ''}${dim ? ' dim' : ''}${hl ? ' hl' : ''}`}>
+      <b>{rank}</b>
+      <i>{SUIT_SYMBOL[card[1]]}</i>
+    </span>
+  );
+}
+
+function Board({ p, size = 'lg', best }: { p: PokerState; size?: 'sm' | 'md' | 'lg'; best?: string[] }) {
+  return (
+    <div className="board">
+      {Array.from({ length: 5 }, (_, i) =>
+        p.board[i] ? (
+          <PlayingCard key={i} card={p.board[i]} size={size} hl={!!best?.includes(p.board[i])} dim={!!best && !best.includes(p.board[i])} />
+        ) : (
+          <span key={i} className={`pcard slot ${size}`} />
+        ),
+      )}
+    </div>
+  );
+}
+
+const fmt = (n: number) => n.toLocaleString('ru-RU');
+const mmss = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+function useClock(room: Room, p: PokerState) {
+  const now = useNow(500);
+  const speed = room.speed ?? 1;
+  const levelMs = LEVEL_MS * speed;
+  const elapsed = now - p.startedAt;
+  const nextLevel = p.level + 1 < BLINDS.length ? levelMs * (Math.floor(elapsed / levelMs) + 1) - elapsed : 0;
+  const rebuyLeft = REBUY_LEVELS * levelMs - elapsed;
+  return { now, speed, nextLevel, rebuyLeft };
+}
+
+// ——— ТВ ———
+
+export function PokerTv({ room, onEnd, onAgain }: { room: Room; onEnd: () => void; onAgain: () => void }) {
+  const p = normalizePoker(room.poker);
+  usePokerSounds(p);
+  if (!p) return null;
+  if (p.over) return <PokerEnd room={room} p={p} onAgain={onAgain} />;
+  return <PokerTable room={room} p={p} onEnd={onEnd} />;
+}
+
+function usePokerSounds(p: PokerState | null) {
+  const key = p ? `${p.hand}:${p.street}:${p.result ? 'r' : ''}:${p.over}` : '';
+  const prev = useRef('');
+  const now = useNow(1000);
+  useEffect(() => {
+    if (!p || prev.current === key) return;
+    const first = prev.current === '';
+    prev.current = key;
+    if (first) return;
+    if (p.over) sfx.win();
+    else if (p.result) p.result.wins.some((w) => w.hand) ? sfx.reveal() : sfx.join();
+    else sfx.phase();
+  }, [key, p]);
+  const left = p?.toAct ? secondsLeft(p.deadline, now) : 0;
+  useEffect(() => {
+    if (left > 0 && left <= 5) sfx.tick();
+  }, [left]);
+}
+
+function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () => void }) {
+  const { now, speed, nextLevel, rebuyLeft } = useClock(room, p);
+  const seats = p.order.filter((u) => room.players?.[u]);
+  const n = seats.length;
+  const winners = new Set(p.result?.wins.map((w) => w.uid));
+  const topWin = p.result?.wins[0];
+  const pot = p.result ? p.result.wins.reduce((s, w) => s + w.amount, 0) : potTotal(p);
+
+  let message = '';
+  if (p.waiting) message = rebuyLeft > 0 ? 'Ждём игроков: нужны хотя бы двое с фишками. Можно взять ребай!' : 'Ждём игроков…';
+  else if (p.result && topWin) {
+    const names = p.result.wins.map((w) => room.players?.[w.uid]?.name).join(' и ');
+    message = topWin.hand
+      ? `${names} ${p.result.wins.length > 1 ? 'делят' : 'забирает'} ${fmt(pot)} — ${topWin.hand}!`
+      : `${names} забирает ${fmt(pot)} — все сбросили`;
+  } else if (p.last) message = `${room.players?.[p.last.uid]?.name}: ${p.last.text}`;
+
+  return (
+    <div className="phase poker-tv">
+      <div className="poker-top">
+        <span className="round-label">Раздача {p.hand || '—'}</span>
+        <span>
+          Блайнды <b>{fmt(p.sb)}/{fmt(p.bb)}</b>
+        </span>
+        {nextLevel > 0 && <span className="muted">↑ через {mmss(nextLevel)}</span>}
+        <span className={rebuyLeft > 0 ? 'rebuy-open' : 'muted'}>{rebuyLeft > 0 ? `Ребаи ещё ${mmss(rebuyLeft)}` : 'Ребаи закрыты — до последнего!'}</span>
+        <span className="spacer" />
+        <button
+          className="btn ghost small"
+          onClick={() => {
+            if (confirm('Закончить покер сейчас? Победит тот, у кого больше фишек.')) onEnd();
+          }}
+        >
+          Закончить
+        </button>
+      </div>
+      <div className="felt-wrap">
+        <div className="felt">
+          <div className="felt-center">
+            <Board p={p} best={p.result?.wins[0]?.best.length ? p.result.wins[0].best : undefined} />
+            <div className="pot">
+              Банк <b>{fmt(pot)}</b>
+            </div>
+            <div key={message} className={`poker-msg${p.result ? ' big' : ''}`}>
+              {message}
+            </div>
+          </div>
+          {seats.map((uid, i) => {
+            const angle = Math.PI / 2 + (2 * Math.PI * i) / n;
+            const x = 50 + 46 * Math.cos(angle);
+            const y = 50 + 43 * Math.sin(angle);
+            return (
+              <TvSeat
+                key={uid}
+                room={room}
+                p={p}
+                uid={uid}
+                now={now}
+                speed={speed}
+                win={winners.has(uid)}
+                style={{ left: `${x}%`, top: `${y}%` }}
+              />
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TvSeat({ room, p, uid, now, speed, win, style }: { room: Room; p: PokerState; uid: string; now: number; speed: number; win: boolean; style: React.CSSProperties }) {
+  const s = p.seats[uid];
+  const player = room.players?.[uid];
+  const turn = p.toAct === uid;
+  const shown = (p.open || p.result?.shown.includes(uid)) && s.inHand && !s.folded;
+  const best = p.result?.wins.find((w) => w.uid === uid)?.best;
+  const status = !s.inHand
+    ? s.stack <= 0
+      ? p.out.includes(uid)
+        ? 'вылетел'
+        : canRebuy(p, uid, now, speed)
+          ? 'нужен ребай'
+          : 'без фишек'
+      : 'ждёт'
+    : s.folded
+      ? 'пас'
+      : s.allIn
+        ? 'олл-ин'
+        : '';
+  const left = turn ? Math.max(0, p.deadline - now) : 0;
+  return (
+    <div className={`seat${turn ? ' turn' : ''}${win ? ' win' : ''}${!s.inHand || s.folded ? ' out' : ''}`} style={style}>
+      {s.inHand && (
+        <div className="seat-cards">
+          {shown ? s.cards.map((c) => <PlayingCard key={c} card={c} size="sm" hl={!!best?.includes(c)} />) : s.folded ? null : <><PlayingCard back size="sm" /><PlayingCard back size="sm" /></>}
+        </div>
+      )}
+      <div className="seat-box">
+        <Avatar player={player} />
+        <div className="seat-info">
+          <span className="seat-name">{player?.name}</span>
+          <span className="seat-stack">{fmt(s.stack)}</span>
+        </div>
+        {p.dealer === uid && s.inHand && <span className="dealer">D</span>}
+        {s.rebuys > 0 && <span className="rebuys" title="Ребаи">×{s.rebuys + 1}</span>}
+      </div>
+      {status && <span className="seat-status">{status}</span>}
+      {s.bet > 0 && <span className="seat-bet">{fmt(s.bet)}</span>}
+      {turn && p.deadline > 0 && (
+        <div className="seat-timer">
+          <div style={{ width: `${Math.min(100, (left / (30_000 * speed)) * 100)}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Standings({ room, p }: { room: Room; p: PokerState }) {
+  return (
+    <div className="scoreboard">
+      {pokerStandings(p).map(({ uid, stack, rebuys, place }, i) => (
+        <div key={uid} className="score-row" style={{ animationDelay: `${i * 0.12}s` }}>
+          <span className="place">{place}</span>
+          <Avatar player={room.players?.[uid]} />
+          <span className="score-name">{room.players?.[uid]?.name ?? '???'}</span>
+          <span className="muted">{rebuys > 0 ? `ребаев: ${rebuys}` : ''}</span>
+          <span className="score">{stack > 0 ? fmt(stack) : '—'}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PokerEnd({ room, p, onAgain }: { room: Room; p: PokerState; onAgain: () => void }) {
+  const top = pokerStandings(p)[0];
+  return (
+    <div className="phase end">
+      <div className="round-label">Покер окончен</div>
+      <div className="winner">
+        <Avatar player={room.players?.[top?.uid ?? '']} size="lg" />
+        <h1>
+          {room.players?.[top?.uid ?? '']?.name ?? '???'} {p.out.length >= p.order.length - 1 ? 'забирает все фишки!' : '— больше всех фишек!'} 🃏
+        </h1>
+      </div>
+      <Standings room={room} p={p} />
+      <button className="btn primary big" onClick={onAgain}>
+        В лобби 🔁
+      </button>
+    </div>
+  );
+}
+
+// ——— Телефон ———
+
+const HIDE_KEY = 'poker-hide';
+
+export function PokerPhone({ room, code, uid }: { room: Room; code: string; uid: string }) {
+  const p = normalizePoker(room.poker);
+  const now = useNow(500);
+  const myTurn = p?.toAct === uid;
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (myTurn) navigator.vibrate?.([120, 60, 120]);
+  }, [myTurn, p?.seq]);
+
+  if (!p) return null;
+  const seat = p.seats[uid];
+
+  async function send(type: ActType, to?: number) {
+    setError('');
+    try {
+      await set(ref(db, `rooms/${code}/pokerAct/${uid}`), to === undefined ? { type, seq: p!.seq } : { type, seq: p!.seq, to });
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  if (p.over) return <PhonePokerEnd room={room} p={p} code={code} uid={uid} />;
+  if (!seat)
+    return (
+      <div className="phone-center">
+        <h2>Идёт покер 🃏</h2>
+        <p className="muted">Ребаи уже закрыты, так что ты пока зритель. Смотри на ТВ!</p>
+      </div>
+    );
+
+  const speed = room.speed ?? 1;
+  const mine = p.result?.wins.find((w) => w.uid === uid);
+  const toCall = Math.max(0, p.currentBet - seat.bet);
+  const pot = p.result ? p.result.wins.reduce((s, w) => s + w.amount, 0) : potTotal(p);
+
+  return (
+    <div className="poker-phone">
+      <div className="pp-stack">
+        Фишки <b>{fmt(seat.stack)}</b>
+        {seat.bet > 0 && <span className="muted"> · в ставке {fmt(seat.bet)}</span>}
+      </div>
+      {seat.inHand ? <MyCards p={p} uid={uid} /> : null}
+      {p.board.length > 0 && <Board p={p} size="sm" />}
+      <div className="pp-pot">
+        Банк {fmt(pot)} · блайнды {fmt(p.sb)}/{fmt(p.bb)}
+      </div>
+
+      {mine ? (
+        <div className="note win-note">
+          Ты забираешь {fmt(mine.amount)}
+          {mine.hand ? ` — ${mine.hand}` : ''}! 🎉
+        </div>
+      ) : p.result ? (
+        <p className="muted">Следующая раздача через пару секунд…</p>
+      ) : null}
+
+      {seat.stack <= 0 && !(seat.inHand && !seat.folded && !p.result) ? (
+        canRebuy(p, uid, now, speed) ? (
+          <button className="btn primary big" onClick={() => send('rebuy')}>
+            Ребай +{fmt(START_STACK)} 💸
+          </button>
+        ) : p.out.includes(uid) ? (
+          <div className="note">Ты вылетел. Болей за остальных 🍿</div>
+        ) : null
+      ) : myTurn ? (
+        <Actions key={p.seq} p={p} uid={uid} toCall={toCall} onAct={send} />
+      ) : !p.result && seat.inHand && !seat.folded ? (
+        <p className="muted">{p.toAct ? `Ходит ${room.players?.[p.toAct]?.name ?? '…'}` : seat.allIn ? 'Ты в олл-ине. Держись!' : 'Раскладываем карты…'}</p>
+      ) : !p.result && seat.folded ? (
+        <p className="muted">Ты сбросил. Ждём конца раздачи.</p>
+      ) : p.waiting ? (
+        <p className="muted">Ждём хотя бы двух игроков с фишками…</p>
+      ) : null}
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
+function MyCards({ p, uid }: { p: PokerState; uid: string }) {
+  const [hide, setHide] = useState(localStorage.getItem(HIDE_KEY) === '1');
+  const [peek, setPeek] = useState(false);
+  const seat = p.seats[uid];
+  const visible = !hide || peek;
+  const best = p.result?.wins.find((w) => w.uid === uid)?.best;
+  return (
+    <div className="my-cards-wrap">
+      <div
+        className={`my-cards${seat.folded ? ' folded' : ''}`}
+        onPointerDown={() => setPeek(true)}
+        onPointerUp={() => setPeek(false)}
+        onPointerLeave={() => setPeek(false)}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        {seat.cards.map((c) => (
+          <PlayingCard key={c} card={c} back={!visible} size="lg" hl={!!best?.includes(c)} />
+        ))}
+      </div>
+      <button
+        className="btn ghost small"
+        onClick={() => {
+          localStorage.setItem(HIDE_KEY, hide ? '0' : '1');
+          setHide(!hide);
+        }}
+      >
+        {hide ? '👀 Показывать карты' : '🙈 Прятать карты (смотреть — зажать)'}
+      </button>
+    </div>
+  );
+}
+
+function Actions({ p, uid, toCall, onAct }: { p: PokerState; uid: string; toCall: number; onAct: (t: ActType, to?: number) => void }) {
+  const seat = p.seats[uid];
+  const maxTo = seat.bet + seat.stack;
+  const minTo = Math.min(maxTo, p.currentBet + p.minRaise);
+  const canRaise = maxTo > p.currentBet;
+  const pot = potTotal(p);
+  const [to, setTo] = useState(minTo);
+  const [sent, setSent] = useState(false);
+  const act = (t: ActType, x?: number) => {
+    setSent(true);
+    onAct(t, x);
+  };
+  const presets = [
+    { label: 'Мин', v: minTo },
+    { label: '½ банка', v: p.currentBet + Math.round((pot + toCall) / 2) },
+    { label: 'Банк', v: p.currentBet + pot + toCall },
+  ]
+    .map((x) => ({ ...x, v: Math.max(minTo, Math.min(maxTo, x.v)) }))
+    .filter((x, i, arr) => arr.findIndex((y) => y.v === x.v) === i);
+  if (sent) return <p className="muted">Отправлено…</p>;
+  return (
+    <div className="pp-actions">
+      <div className="note">Твой ход!</div>
+      <div className="pp-row">
+        <button className="btn big fold" onClick={() => act('fold')}>
+          Пас
+        </button>
+        {toCall > 0 ? (
+          <button className="btn big primary" onClick={() => act('call')}>
+            {toCall >= seat.stack ? `Олл-ин ${fmt(seat.stack)}` : `Колл ${fmt(toCall)}`}
+          </button>
+        ) : (
+          <button className="btn big primary" onClick={() => act('check')}>
+            Чек
+          </button>
+        )}
+      </div>
+      {canRaise && toCall < seat.stack && (
+        <div className="pp-raise">
+          {minTo < maxTo && (
+            <>
+              <input type="range" min={minTo} max={maxTo} step={Math.max(1, p.sb)} value={to} onChange={(e) => setTo(Number(e.target.value))} />
+              <div className="pp-presets">
+                {presets.map((x) => (
+                  <button key={x.label} className={`btn small${to === x.v ? ' selected' : ''}`} onClick={() => setTo(x.v)}>
+                    {x.label}
+                  </button>
+                ))}
+                <button className={`btn small${to === maxTo ? ' selected' : ''}`} onClick={() => setTo(maxTo)}>
+                  Всё
+                </button>
+              </div>
+            </>
+          )}
+          <button className="btn big raise" onClick={() => (to >= maxTo || minTo >= maxTo ? act('allin') : act('raise', to))}>
+            {to >= maxTo || minTo >= maxTo ? `Олл-ин ${fmt(maxTo)}` : p.currentBet > 0 ? `Рейз до ${fmt(to)}` : `Ставка ${fmt(to)}`}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PhonePokerEnd({ room, p, code, uid }: { room: Room; p: PokerState; code: string; uid: string }) {
+  const now = useNow(1000);
+  const st = pokerStandings(p);
+  const me = st.find((x) => x.uid === uid);
+  const isVip = vipId(room, now) === uid;
+  return (
+    <div className="phone-center">
+      <h2>{me?.place === 1 ? 'Ты победил! 🏆' : me ? `Твоё место: ${me.place}` : 'Покер окончен'}</h2>
+      <div className="status-row">
+        {st.slice(0, 3).map((x) => (
+          <PlayerChip key={x.uid} player={room.players?.[x.uid]} mark={['🥇', '🥈', '🥉'][x.place - 1]} />
+        ))}
+      </div>
+      {isVip && (
+        <button className="btn primary big" onClick={() => set(ref(db, `rooms/${code}/control`), { action: 'again', by: uid })}>
+          В лобби 🔁
+        </button>
+      )}
+    </div>
+  );
+}

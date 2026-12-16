@@ -45,7 +45,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
 
       - name: Play a full game on the emulator
-        run: npm run test:ci
+        run: npm test && npm run test:ci
         env:
           SHOTS: tests/screenshots
 

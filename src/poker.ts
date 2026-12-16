@@ -1,0 +1,658 @@
+// Техасский холдем: чистая логика без React и Firebase.
+// Ведущий (ТВ) раз в несколько сотен миллисекунд вызывает pokerTick() и пишет результат в базу.
+// Телефоны только кладут свои ходы в rooms/$code/pokerAct/$uid.
+
+// ——— Настройки ———
+
+export const POKER_MIN_PLAYERS = 2;
+export const START_STACK = 1000;
+/** Блайнды растут каждые 6 минут. */
+export const LEVEL_MS = 6 * 60_000;
+/** Ребаи разрешены первые 4 уровня (24 минуты). */
+export const REBUY_LEVELS = 4;
+export const TURN_MS = 30_000;
+/** Ход игрока, который отошёл (💤): ждём недолго. */
+export const AWAY_TURN_MS = 8_000;
+/** Пауза между улицами, когда все в олл-ине и карты докладываются сами. */
+export const RUNOUT_MS = 2_000;
+/** Сколько показываем итог раздачи. */
+export const RESULT_MS = 4_000;
+export const SHOWDOWN_MS = 8_000;
+
+export const BLINDS: [number, number][] = [
+  [10, 20], [15, 30], [25, 50], [50, 100], [75, 150], [100, 200], [150, 300], [200, 400],
+  [300, 600], [500, 1000], [750, 1500], [1000, 2000], [1500, 3000], [2000, 4000], [3000, 6000], [5000, 10000],
+];
+
+// ——— Типы ———
+
+export type Street = 'preflop' | 'flop' | 'turn' | 'river' | 'showdown';
+export type ActType = 'fold' | 'check' | 'call' | 'raise' | 'allin' | 'rebuy';
+
+export interface PokerAct {
+  type: ActType;
+  /** Номер хода (PokerState.seq), на который отвечает игрок. Для ребая не важен. */
+  seq: number;
+  /** Для рейза: до какой суммы поднять ставку на этой улице. */
+  to?: number;
+}
+
+export interface Seat {
+  stack: number;
+  /** Ставка на текущей улице. */
+  bet: number;
+  /** Всего вложено в эту раздачу (включая bet). */
+  total: number;
+  inHand: boolean;
+  folded: boolean;
+  allIn: boolean;
+  acted: boolean;
+  cards: string[];
+  rebuys: number;
+}
+
+export interface HandWin {
+  uid: string;
+  amount: number;
+  /** Название комбинации; пусто, если все сбросили. */
+  hand: string;
+  /** Пять карт комбинации. */
+  best: string[];
+}
+
+export interface PokerState {
+  startedAt: number;
+  /** Номер раздачи (0 — ещё не раздавали). */
+  hand: number;
+  /** Порядок мест за столом. */
+  order: string[];
+  seats: Record<string, Seat>;
+  dealer: string;
+  level: number;
+  sb: number;
+  bb: number;
+  street: Street;
+  board: string[];
+  deck: string[];
+  /** Чей ход; пусто — никто не ходит (пауза, докладка, итог). */
+  toAct: string;
+  /** Номер ожидаемого хода — защищает от устаревших нажатий. */
+  seq: number;
+  /** Время по часам сервера, когда кончается ход или пауза. 0 — нет таймера. */
+  deadline: number;
+  currentBet: number;
+  minRaise: number;
+  /** Последнее действие для подписи на ТВ. */
+  last: { uid: string; text: string } | null;
+  /** Итог раздачи: пока он есть, идёт пауза перед следующей. */
+  result: { wins: HandWin[]; shown: string[] } | null;
+  /** Карты открыты: все в олл-ине или вскрытие. */
+  open: boolean;
+  /** Ждём, пока наберётся хотя бы двое с фишками. */
+  waiting: boolean;
+  /** Порядок вылета (первый — вылетел первым). */
+  out: string[];
+  over: boolean;
+}
+
+export interface TickContext {
+  now: number;
+  /** Множитель таймеров (для быстрых тестов). */
+  speed: number;
+  /** Все игроки комнаты. */
+  players: string[];
+  /** Игроки на связи (включая 💤). */
+  active: string[];
+  /** Игроки, которые прямо сейчас открыли вкладку (без 💤). */
+  online: string[];
+  acts: Record<string, PokerAct>;
+}
+
+export interface TickResult {
+  /** Новое состояние; null — состояние не менялось. */
+  state: PokerState | null;
+  /** Чьи ходы убрать из pokerAct. */
+  clear: string[];
+}
+
+// ——— Карты ———
+
+const RANKS = '23456789TJQKA';
+const SUITS = 'shdc';
+
+export function newDeck(): string[] {
+  const d: string[] = [];
+  for (const r of RANKS) for (const s of SUITS) d.push(r + s);
+  for (let i = d.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [d[i], d[j]] = [d[j], d[i]];
+  }
+  return d;
+}
+
+const rankOf = (c: string) => RANKS.indexOf(c[0]) + 2;
+
+export const HAND_NAMES = ['Старшая карта', 'Пара', 'Две пары', 'Сет', 'Стрит', 'Флеш', 'Фулл-хаус', 'Каре', 'Стрит-флеш', 'Роял-флеш'];
+
+/** Оценка 5 карт: [категория, ...тай-брейки]. Больше — сильнее. */
+export function score5(cards: string[]): number[] {
+  const ranks = cards.map(rankOf).sort((a, b) => b - a);
+  const flush = cards.every((c) => c[1] === cards[0][1]);
+  const uniq = [...new Set(ranks)];
+  let straightHigh = 0;
+  if (uniq.length === 5) {
+    if (ranks[0] - ranks[4] === 4) straightHigh = ranks[0];
+    else if (ranks[0] === 14 && ranks[1] === 5) straightHigh = 5; // A-2-3-4-5
+  }
+  const counts = new Map<number, number>();
+  for (const r of ranks) counts.set(r, (counts.get(r) ?? 0) + 1);
+  // Группы: сначала по размеру, потом по старшинству.
+  const groups = [...counts.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0]);
+  const byGroup = groups.map((g) => g[0]);
+  const shape = groups.map((g) => g[1]).join('');
+
+  if (straightHigh && flush) return [straightHigh === 14 ? 9 : 8, straightHigh];
+  if (shape === '41') return [7, ...byGroup];
+  if (shape === '32') return [6, ...byGroup];
+  if (flush) return [5, ...ranks];
+  if (straightHigh) return [4, straightHigh];
+  if (shape === '311') return [3, ...byGroup];
+  if (shape === '221') return [2, ...byGroup];
+  if (shape === '2111') return [1, ...byGroup];
+  return [0, ...ranks];
+}
+
+export function compareScores(a: number[], b: number[]): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+/** Лучшие 5 из 5–7 карт. */
+export function bestHand(cards: string[]): { score: number[]; best: string[]; name: string } {
+  let top: { score: number[]; best: string[] } | null = null;
+  const n = cards.length;
+  for (let a = 0; a < n; a++)
+    for (let b = a + 1; b < n; b++)
+      for (let c = b + 1; c < n; c++)
+        for (let d = c + 1; d < n; d++)
+          for (let e = d + 1; e < n; e++) {
+            const five = [cards[a], cards[b], cards[c], cards[d], cards[e]];
+            const score = score5(five);
+            if (!top || compareScores(score, top.score) > 0) top = { score, best: five };
+          }
+  if (!top) return { score: [-1], best: [], name: '' };
+  return { ...top, name: HAND_NAMES[top.score[0]] };
+}
+
+// ——— Банки ———
+
+export interface Pot {
+  amount: number;
+  eligible: string[];
+}
+
+/**
+ * Делим вложения на основной и побочные банки.
+ * contributions — сколько каждый вложил за раздачу; live — кто не сбросил карты.
+ */
+export function buildPots(contributions: Record<string, number>, live: string[]): Pot[] {
+  const levels = [...new Set(Object.values(contributions).filter((v) => v > 0))].sort((a, b) => a - b);
+  const pots: Pot[] = [];
+  let prev = 0;
+  for (const level of levels) {
+    let amount = 0;
+    for (const v of Object.values(contributions)) amount += Math.max(0, Math.min(v, level) - prev);
+    const eligible = live.filter((uid) => (contributions[uid] ?? 0) >= level);
+    prev = level;
+    if (amount <= 0) continue;
+    const last = pots[pots.length - 1];
+    if (eligible.length === 0) {
+      // Лишнее от сбросивших — в последний банк, где есть претенденты.
+      if (last) last.amount += amount;
+      else pots.push({ amount, eligible: [...live] });
+    } else if (last && last.eligible.length === eligible.length && last.eligible.every((u) => eligible.includes(u))) {
+      last.amount += amount;
+    } else {
+      pots.push({ amount, eligible });
+    }
+  }
+  return pots;
+}
+
+// ——— Состояние ———
+
+const ms = (ctx: TickContext, x: number) => Math.round(x * ctx.speed);
+
+export function levelAt(p: PokerState, ctx: TickContext): number {
+  return Math.min(BLINDS.length - 1, Math.floor((ctx.now - p.startedAt) / ms(ctx, LEVEL_MS)));
+}
+
+export function rebuyOpen(p: PokerState, now: number, speed: number): boolean {
+  return now - p.startedAt < REBUY_LEVELS * LEVEL_MS * speed && !p.over;
+}
+
+export function potTotal(p: PokerState): number {
+  return Object.values(p.seats).reduce((s, x) => s + (x.total ?? 0), 0);
+}
+
+/** Можно ли игроку взять ребай прямо сейчас. */
+export function canRebuy(p: PokerState, uid: string, now: number, speed: number): boolean {
+  const seat = p.seats[uid];
+  if (!seat || !rebuyOpen(p, now, speed) || seat.stack > 0) return false;
+  return !!p.result || !seat.inHand || seat.folded || p.waiting;
+}
+
+function emptySeat(): Seat {
+  return { stack: START_STACK, bet: 0, total: 0, inHand: false, folded: false, allIn: false, acted: false, cards: [], rebuys: 0 };
+}
+
+/** Приводим данные из базы к полному виду: пустые массивы Firebase не хранит. */
+export function normalizePoker(raw: Partial<PokerState> | null | undefined): PokerState | null {
+  if (!raw) return null;
+  const seats: Record<string, Seat> = {};
+  for (const [uid, s] of Object.entries(raw.seats ?? {})) seats[uid] = { ...emptySeat(), ...s, cards: s.cards ?? [] };
+  return {
+    startedAt: raw.startedAt ?? 0,
+    hand: raw.hand ?? 0,
+    order: raw.order ?? [],
+    seats,
+    dealer: raw.dealer ?? '',
+    level: raw.level ?? 0,
+    sb: raw.sb ?? BLINDS[0][0],
+    bb: raw.bb ?? BLINDS[0][1],
+    street: raw.street ?? 'preflop',
+    board: raw.board ?? [],
+    deck: raw.deck ?? [],
+    toAct: raw.toAct ?? '',
+    seq: raw.seq ?? 0,
+    deadline: raw.deadline ?? 0,
+    currentBet: raw.currentBet ?? 0,
+    minRaise: raw.minRaise ?? 0,
+    last: raw.last ?? null,
+    result: raw.result
+      ? { wins: (raw.result.wins ?? []).map((w) => ({ uid: w.uid, amount: w.amount ?? 0, hand: w.hand ?? '', best: w.best ?? [] })), shown: raw.result.shown ?? [] }
+      : null,
+    open: raw.open ?? false,
+    waiting: raw.waiting ?? false,
+    out: raw.out ?? [],
+    over: raw.over ?? false,
+  };
+}
+
+export function newPoker(players: string[], now: number): PokerState {
+  const order = [...players].sort(() => Math.random() - 0.5);
+  const seats: Record<string, Seat> = {};
+  for (const uid of order) seats[uid] = emptySeat();
+  return {
+    startedAt: now,
+    hand: 0,
+    order,
+    seats,
+    dealer: '',
+    level: 0,
+    sb: BLINDS[0][0],
+    bb: BLINDS[0][1],
+    street: 'preflop',
+    board: [],
+    deck: [],
+    toAct: '',
+    seq: 0,
+    deadline: now, // первая раздача — сразу
+    currentBet: 0,
+    minRaise: 0,
+    last: null,
+    result: null,
+    open: false,
+    waiting: false,
+    out: [],
+    over: false,
+  };
+}
+
+function nextIn(list: string[], from: string, ok: (uid: string) => boolean): string {
+  const i = list.indexOf(from);
+  for (let k = 1; k <= list.length; k++) {
+    const uid = list[(i + k + list.length) % list.length];
+    if (ok(uid)) return uid;
+  }
+  return '';
+}
+
+const contending = (p: PokerState) => p.order.filter((u) => p.seats[u]?.inHand && !p.seats[u].folded);
+const canAct = (s: Seat) => s.inHand && !s.folded && !s.allIn;
+
+function needsAction(p: PokerState, uid: string): boolean {
+  const s = p.seats[uid];
+  return !!s && canAct(s) && (!s.acted || s.bet < p.currentBet);
+}
+
+/** Следующий, кто должен ходить после from. Пусто — круг ставок закончен. */
+function nextActor(p: PokerState, from: string): string {
+  const able = p.order.filter((u) => p.seats[u] && canAct(p.seats[u]));
+  // Один с фишками против олл-инов: ставить не против кого.
+  if (able.length <= 1 && able.every((u) => p.seats[u].bet >= p.currentBet)) return '';
+  return nextIn(p.order, from, (u) => needsAction(p, u));
+}
+
+function put(s: Seat, amount: number) {
+  const x = Math.max(0, Math.min(amount, s.stack));
+  s.stack -= x;
+  s.bet += x;
+  s.total += x;
+  if (s.stack === 0) s.allIn = true;
+}
+
+function turnDeadline(uid: string, ctx: TickContext): number {
+  if (!ctx.active.includes(uid)) return ctx.now; // вышел совсем — ходим за него сразу
+  return ctx.now + ms(ctx, ctx.online.includes(uid) ? TURN_MS : AWAY_TURN_MS);
+}
+
+function setTurn(p: PokerState, uid: string, ctx: TickContext) {
+  p.toAct = uid;
+  p.seq += 1;
+  p.deadline = uid ? turnDeadline(uid, ctx) : p.deadline;
+}
+
+// ——— Раздача ———
+
+function startHand(p: PokerState, ctx: TickContext): PokerState {
+  const open = rebuyOpen(p, ctx.now, ctx.speed);
+  // Новые игроки садятся, пока открыты ребаи.
+  for (const uid of ctx.players) {
+    if (!p.seats[uid] && open) {
+      p.seats[uid] = emptySeat();
+      p.order.push(uid);
+    }
+  }
+  // Убранные из комнаты — уходят из-за стола.
+  p.order = p.order.filter((u) => ctx.players.includes(u));
+  for (const uid of p.order) {
+    const s = p.seats[uid];
+    s.bet = 0;
+    s.total = 0;
+    s.inHand = false;
+    s.folded = false;
+    s.allIn = false;
+    s.acted = false;
+    s.cards = [];
+  }
+  p.board = [];
+  p.result = null;
+  p.last = null;
+  p.open = false;
+  p.toAct = '';
+
+  // После ребаев: без фишек — вылет.
+  if (!open) {
+    for (const uid of p.order) if (p.seats[uid].stack <= 0 && !p.out.includes(uid)) p.out.push(uid);
+    const alive = p.order.filter((u) => p.seats[u].stack > 0);
+    if (alive.length <= 1) {
+      p.over = true;
+      p.waiting = false;
+      p.deadline = 0;
+      return p;
+    }
+  }
+
+  const dealt = p.order.filter((u) => p.seats[u].stack > 0 && ctx.active.includes(u));
+  if (dealt.length < POKER_MIN_PLAYERS) {
+    p.waiting = true;
+    p.deadline = 0;
+    return p;
+  }
+  p.waiting = false;
+
+  p.level = levelAt(p, ctx);
+  [p.sb, p.bb] = BLINDS[p.level];
+  p.dealer = p.dealer && p.order.includes(p.dealer)
+    ? nextIn(p.order, p.dealer, (u) => dealt.includes(u))
+    : dealt[Math.floor(Math.random() * dealt.length)];
+  p.hand += 1;
+  p.street = 'preflop';
+  p.deck = newDeck();
+  for (const uid of dealt) {
+    const s = p.seats[uid];
+    s.inHand = true;
+    s.cards = [p.deck.pop()!, p.deck.pop()!];
+  }
+  const sbUid = dealt.length === 2 ? p.dealer : nextIn(p.order, p.dealer, (u) => dealt.includes(u));
+  const bbUid = nextIn(p.order, sbUid, (u) => dealt.includes(u));
+  put(p.seats[sbUid], p.sb);
+  put(p.seats[bbUid], p.bb);
+  p.currentBet = p.bb;
+  p.minRaise = p.bb;
+  const first = nextActor(p, bbUid);
+  if (first) setTurn(p, first, ctx);
+  else runout(p, ctx);
+  return p;
+}
+
+/** Ставить больше некому: открываем карты и докладываем стол с паузами. */
+function runout(p: PokerState, ctx: TickContext) {
+  p.toAct = '';
+  p.open = true;
+  p.deadline = ctx.now + ms(ctx, RUNOUT_MS);
+}
+
+function endStreet(p: PokerState, ctx: TickContext) {
+  for (const uid of p.order) {
+    const s = p.seats[uid];
+    s.bet = 0;
+    s.acted = false;
+  }
+  p.currentBet = 0;
+  p.minRaise = p.bb;
+  if (p.street === 'river') return showdown(p, ctx);
+  p.deck.pop(); // сжигаем карту — как в казино
+  if (p.street === 'preflop') {
+    p.board.push(p.deck.pop()!, p.deck.pop()!, p.deck.pop()!);
+    p.street = 'flop';
+  } else if (p.street === 'flop') {
+    p.board.push(p.deck.pop()!);
+    p.street = 'turn';
+  } else {
+    p.board.push(p.deck.pop()!);
+    p.street = 'river';
+  }
+  const first = p.open ? '' : nextActor(p, p.dealer);
+  if (first) setTurn(p, first, ctx);
+  else runout(p, ctx);
+}
+
+function showdown(p: PokerState, ctx: TickContext) {
+  p.street = 'showdown';
+  p.toAct = '';
+  p.open = true;
+  const live = contending(p);
+  const hands: Record<string, ReturnType<typeof bestHand>> = {};
+  for (const uid of live) hands[uid] = bestHand([...p.seats[uid].cards, ...p.board]);
+  const contributions: Record<string, number> = {};
+  for (const uid of p.order) contributions[uid] = p.seats[uid].total;
+  const won: Record<string, number> = {};
+  // Порядок для лишней фишки при делёжке: от дилера по часовой.
+  const fromDealer = [...p.order.slice(p.order.indexOf(p.dealer) + 1), ...p.order.slice(0, p.order.indexOf(p.dealer) + 1)];
+  for (const pot of buildPots(contributions, live)) {
+    let top: number[] | null = null;
+    let winners: string[] = [];
+    for (const uid of pot.eligible) {
+      const c = top ? compareScores(hands[uid].score, top) : 1;
+      if (c > 0) {
+        top = hands[uid].score;
+        winners = [uid];
+      } else if (c === 0) winners.push(uid);
+    }
+    winners.sort((a, b) => fromDealer.indexOf(a) - fromDealer.indexOf(b));
+    const share = Math.floor(pot.amount / winners.length);
+    let rest = pot.amount - share * winners.length;
+    for (const uid of winners) {
+      const extra = rest > 0 ? 1 : 0;
+      rest -= extra;
+      won[uid] = (won[uid] ?? 0) + share + extra;
+    }
+  }
+  for (const [uid, amount] of Object.entries(won)) p.seats[uid].stack += amount;
+  for (const uid of p.order) {
+    p.seats[uid].bet = 0;
+    p.seats[uid].total = 0; // банк разыгран
+  }
+  p.result = {
+    wins: Object.entries(won)
+      .sort((a, b) => b[1] - a[1])
+      .map(([uid, amount]) => ({ uid, amount, hand: hands[uid].name, best: hands[uid].best })),
+    shown: live,
+  };
+  p.deadline = ctx.now + ms(ctx, SHOWDOWN_MS);
+}
+
+function winByFold(p: PokerState, uid: string, ctx: TickContext) {
+  const amount = potTotal(p);
+  p.seats[uid].stack += amount;
+  for (const u of p.order) {
+    p.seats[u].bet = 0;
+    p.seats[u].total = 0; // банк разыгран
+  }
+  p.toAct = '';
+  p.result = { wins: [{ uid, amount, hand: '', best: [] }], shown: [] };
+  p.deadline = ctx.now + ms(ctx, RESULT_MS);
+}
+
+/** Применить ход игрока. Неправильный ход превращается в ближайший допустимый. */
+export function applyAction(p: PokerState, uid: string, act: Pick<PokerAct, 'type' | 'to'>, ctx: TickContext) {
+  const s = p.seats[uid];
+  const toCall = p.currentBet - s.bet;
+  let type = act.type;
+  if (type === 'check' && toCall > 0) type = 'fold';
+  if (type === 'call' && toCall <= 0) type = 'check';
+  let text = '';
+
+  if (type === 'fold') {
+    s.folded = true;
+    text = 'пас';
+  } else if (type === 'check') {
+    text = 'чек';
+  } else if (type === 'call') {
+    put(s, toCall);
+    text = s.allIn ? `олл-ин ${s.bet}` : `колл ${s.bet}`;
+  } else {
+    const maxTo = s.bet + s.stack;
+    let to = type === 'allin' ? maxTo : Math.floor(act.to ?? 0);
+    to = Math.max(to, p.currentBet + p.minRaise);
+    to = Math.min(to, maxTo);
+    if (to <= p.currentBet) {
+      // Фишек хватает только на колл (или меньше).
+      put(s, toCall);
+      text = s.allIn ? `олл-ин ${s.bet}` : `колл ${s.bet}`;
+    } else {
+      const wasBet = p.currentBet;
+      const raise = to - p.currentBet;
+      put(s, to - s.bet);
+      if (raise >= p.minRaise) p.minRaise = raise;
+      p.currentBet = to;
+      // Повышение — остальные снова решают.
+      for (const u of p.order) if (u !== uid && p.seats[u]) p.seats[u].acted = false;
+      text = s.allIn ? `олл-ин ${to}` : wasBet > 0 ? `рейз до ${to}` : `ставка ${to}`;
+    }
+  }
+  s.acted = true;
+  p.last = { uid, text };
+
+  const live = contending(p);
+  if (live.length === 1) return winByFold(p, live[0], ctx);
+  const next = nextActor(p, uid);
+  if (next) setTurn(p, next, ctx);
+  else endStreet(p, ctx);
+}
+
+/** Один «тик» ведущего. */
+export function pokerTick(input: PokerState, ctx: TickContext): TickResult {
+  const p: PokerState = structuredClone(input);
+  let changed = false;
+  const clear: string[] = [];
+
+  // Ребаи — в любой момент, когда можно.
+  for (const [uid, act] of Object.entries(ctx.acts)) {
+    if (act?.type !== 'rebuy') continue;
+    clear.push(uid);
+    if (canRebuy(p, uid, ctx.now, ctx.speed)) {
+      p.seats[uid].stack += START_STACK;
+      p.seats[uid].rebuys += 1;
+      p.last = { uid, text: `ребай +${START_STACK}` };
+      changed = true;
+    }
+  }
+
+  if (p.over) return { state: changed ? p : null, clear: clearStale(p, ctx, clear) };
+
+  if (p.waiting) {
+    // Ждём игроков: пробуем раздать, если что-то поменялось.
+    const before = JSON.stringify(p);
+    startHand(p, ctx);
+    if (JSON.stringify(p) !== before) changed = true;
+  } else if (p.result || (!p.toAct && p.hand === 0)) {
+    if (ctx.now >= p.deadline) {
+      startHand(p, ctx);
+      changed = true;
+    }
+  } else if (!p.toAct) {
+    if (ctx.now >= p.deadline) {
+      endStreet(p, ctx);
+      changed = true;
+    }
+  } else {
+    const uid = p.toAct;
+    const act = ctx.acts[uid];
+    if (act && act.type !== 'rebuy' && act.seq === p.seq) {
+      applyAction(p, uid, act, ctx);
+      clear.push(uid);
+      changed = true;
+    } else if (!p.seats[uid] || !ctx.players.includes(uid) || ctx.now >= p.deadline) {
+      // Время вышло или игрок ушёл: чек, если можно, иначе пас.
+      const gone = !ctx.players.includes(uid);
+      if (!p.seats[uid]) p.toAct = '';
+      else applyAction(p, uid, { type: gone || p.currentBet > p.seats[uid].bet ? 'fold' : 'check' }, ctx);
+      changed = true;
+    }
+  }
+  return { state: changed ? p : null, clear: clearStale(p, ctx, clear) };
+}
+
+/** Убираем устаревшие нажатия, чтобы они не сработали в следующем ходе. */
+function clearStale(p: PokerState, ctx: TickContext, clear: string[]): string[] {
+  for (const [uid, act] of Object.entries(ctx.acts)) {
+    if (!act || clear.includes(uid)) continue;
+    if (act.type === 'rebuy') continue;
+    if (act.seq !== p.seq || uid !== p.toAct) clear.push(uid);
+  }
+  return clear;
+}
+
+/** Закончить игру досрочно (кнопка на ТВ). */
+export function finishPoker(input: PokerState): PokerState {
+  const p: PokerState = structuredClone(input);
+  // Деньги на кону возвращаем владельцам.
+  if (!p.result) for (const uid of p.order) p.seats[uid].stack += p.seats[uid].total;
+  for (const uid of p.order) {
+    p.seats[uid].total = 0;
+    p.seats[uid].bet = 0;
+  }
+  p.over = true;
+  p.toAct = '';
+  p.deadline = 0;
+  return p;
+}
+
+/** Места: живые по фишкам, потом вылетевшие с конца. */
+export function pokerStandings(p: PokerState): { uid: string; stack: number; rebuys: number; place: number }[] {
+  const alive = p.order.filter((u) => !p.out.includes(u)).sort((a, b) => p.seats[b].stack - p.seats[a].stack);
+  const gone = [...p.out].reverse().filter((u) => p.seats[u]);
+  return [...alive, ...gone].map((uid, i) => ({ uid, stack: p.seats[uid].stack, rebuys: p.seats[uid].rebuys, place: i + 1 }));
+}
+
+// ——— Для экрана ———
+
+export const SUIT_SYMBOL: Record<string, string> = { s: '♠', h: '♥', d: '♦', c: '♣' };
+export const RANK_LABEL: Record<string, string> = { T: '10' };
+export const isRed = (card: string) => card[1] === 'h' || card[1] === 'd';

@@ -9,10 +9,18 @@
           "$uid": {
             ".write": "auth != null && auth.uid == $uid",
             ".validate": "newData.hasChildren(['name', 'avatar', 'joinedAt'])",
-            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16" },
-            "avatar": { ".validate": "newData.isString() && newData.val().length <= 16" },
-            "joinedAt": { ".validate": "newData.isNumber()" },
-            "$other": { ".validate": false }
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16"
+            },
+            "avatar": {
+              ".validate": "newData.isString() && newData.val().length <= 16"
+            },
+            "joinedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "presence": {
@@ -23,7 +31,7 @@
         },
         "control": {
           ".write": "auth != null && data.parent().child('players').child(auth.uid).exists()",
-          ".validate": "newData.child('by').val() == auth.uid && (newData.child('action').val() == 'start' || newData.child('action').val() == 'again')"
+          ".validate": "newData.child('by').val() == auth.uid && (newData.child('action').val() == 'start' || newData.child('action').val() == 'again' || newData.child('action').val() == 'mode') && (!newData.child('mode').exists() || newData.child('mode').val() == 'quip' || newData.child('mode').val() == 'poker')"
         },
         "rounds": {
           "$rk": {
@@ -40,9 +48,29 @@
                 "$uid": {
                   ".write": "auth != null && auth.uid == $uid && root.child('rooms').child($code).child('state/phase').val() == 'vote' && root.child('rooms').child($code).child('state/rk').val() == $rk && root.child('rooms').child($code).child('state/pid').val() == $pid && root.child('rooms').child($code).child('players').child(auth.uid).exists()",
                   ".validate": "($pid != 'final' && newData.isString() && newData.val() != auth.uid && (data.parent().parent().parent().child('prompts').child($pid).child('a').val() == newData.val() || data.parent().parent().parent().child('prompts').child($pid).child('b').val() == newData.val()) && data.parent().parent().parent().child('prompts').child($pid).child('a').val() != auth.uid && data.parent().parent().parent().child('prompts').child($pid).child('b').val() != auth.uid) || ($pid == 'final' && newData.hasChildren())",
-                  "$target": { ".validate": "$pid == 'final' && newData.val() == true && $target != auth.uid" }
+                  "$target": {
+                    ".validate": "$pid == 'final' && newData.val() == true && $target != auth.uid"
+                  }
                 }
               }
+            }
+          }
+        },
+        "pokerAct": {
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid && root.child('rooms').child($code).child('players').child(auth.uid).exists() && root.child('rooms').child($code).child('state/phase').val() == 'poker'",
+            ".validate": "newData.hasChildren(['type', 'seq']) && newData.child('seq').isNumber()",
+            "type": {
+              ".validate": "newData.isString() && newData.val().matches(/^(fold|check|call|raise|allin|rebuy)$/)"
+            },
+            "seq": {
+              ".validate": "newData.isNumber()"
+            },
+            "to": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
             }
           }
         }

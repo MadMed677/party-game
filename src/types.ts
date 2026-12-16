@@ -1,4 +1,9 @@
-export type Phase = 'lobby' | 'answer' | 'vote' | 'reveal' | 'scores' | 'end';
+import type { PokerAct, PokerState } from './poker';
+
+export type Phase = 'lobby' | 'answer' | 'vote' | 'reveal' | 'scores' | 'end' | 'poker';
+
+/** Какая игра выбрана в лобби. */
+export type GameMode = 'quip' | 'poker';
 
 /** Состояние игры. Пишет только ТВ (ведущий). */
 export interface GameState {
@@ -79,7 +84,13 @@ export interface Room {
   scores?: Record<string, number>;
   rounds?: Record<string, RoundData>;
   /** Просьбы игроков к ведущему (кнопки «Поехали» и «Ещё партию» на телефоне VIP). */
-  control?: { action: 'start' | 'again'; by: string };
+  control?: { action: 'start' | 'again' | 'mode'; by: string; mode?: GameMode };
+  /** Выбранная игра (по умолчанию — «Мордой в оливье»). */
+  mode?: GameMode;
+  /** Покер: всё состояние стола. Пишет только ТВ. */
+  poker?: PokerState;
+  /** Покер: ходы игроков, pokerAct[uid]. Ведущий применяет и стирает. */
+  pokerAct?: Record<string, PokerAct>;
   /** Индексы уже сыгранных заданий, чтобы не повторяться. */
   used?: Record<string, boolean>;
 }

@@ -1,10 +1,12 @@
 // Демо-экраны с выдуманными данными — для выбора и проверки оформления без настоящей игры.
-// Адреса: #/demo/lobby, #/demo/answer, #/demo/duel, #/demo/scores, #/demo/end, #/demo/phone-vote, #/demo/phone-answer, #/demo/phone-scores
+// Адреса: #/demo/poker, #/demo/poker-result, #/demo/phone-poker, #/demo/lobby, #/demo/answer, #/demo/duel, #/demo/scores, #/demo/end, #/demo/phone-vote, #/demo/phone-answer, #/demo/phone-scores
 import { useState } from 'react';
 import { serverNow } from '../firebase';
 import { Avatar, Timer } from '../components';
 import { AnswerPhase, DuelView, End, Lobby, Scores, TvFooter } from './Tv';
 import { PhoneAnswer, PhoneScores, PhoneVote } from './Player';
+import { PokerPhone, PokerTv } from './Poker';
+import { applyAction, newPoker, pokerTick, type PokerState, type TickContext } from '../poker';
 import type { Player, Room } from '../types';
 
 const P: [string, Player][] = [
@@ -52,6 +54,30 @@ function fixture(screen: string, deadline: number): Room {
   };
 }
 
+/** Стол покера в середине раздачи (flop) или на вскрытии. */
+function pokerFixture(showdown: boolean): PokerState {
+  const ids = P.map(([u]) => u);
+  const now = serverNow();
+  const ctx = (acts = {}): TickContext => ({ now, speed: 1, players: ids, active: ids, online: ids, acts });
+  let p = newPoker(ids, now - 7 * 60_000);
+  p.order = ids;
+  [1350, 820, 1000, 2100, 430, 1300].forEach((v, i) => (p.seats[ids[i]].stack = v));
+  p.seats.u5.rebuys = 1;
+  p = pokerTick(p, ctx()).state!;
+  const step = (type: 'fold' | 'check' | 'call' | 'raise', to?: number) => applyAction(p, p.toAct, { type, to }, ctx());
+  step('raise', 100);
+  step('call');
+  step('fold');
+  while (p.street === 'preflop' && p.toAct) step('call');
+  if (!showdown) {
+    step('check');
+    step('raise', 150);
+    return p;
+  }
+  while (!p.result && p.toAct) step(p.currentBet > p.seats[p.toAct].bet ? 'call' : 'check');
+  return p;
+}
+
 function PhoneFrame({ room, uid, children }: { room: Room; uid: string; children: React.ReactNode }) {
   const me = room.players![uid];
   return (
@@ -70,9 +96,20 @@ function PhoneFrame({ room, uid, children }: { room: Room; uid: string; children
 
 export default function Demo({ screen }: { screen: string }) {
   const [deadline] = useState(() => serverNow() + 47_500);
+  const [poker] = useState(() => (screen.includes('poker') ? pokerFixture(screen === 'poker-result') : undefined));
   const room = fixture(screen, deadline);
   const noop = () => {};
+  if (poker) {
+    room.poker = poker;
+    room.state = { ...room.state, phase: 'poker', deadline: poker.deadline };
+  }
   switch (screen) {
+    case 'phone-poker':
+      return (
+        <PhoneFrame room={room} uid={poker!.toAct}>
+          <PokerPhone room={room} code="4821" uid={poker!.toAct} />
+        </PhoneFrame>
+      );
     case 'phone-vote':
       return (
         <PhoneFrame room={room} uid="u3">
@@ -95,6 +132,7 @@ export default function Demo({ screen }: { screen: string }) {
   return (
     <div className="screen tv">
       {screen === 'lobby' && <Lobby room={room} code="4821" onStart={noop} />}
+      {screen.startsWith('poker') && <PokerTv room={room} onEnd={noop} onAgain={noop} />}
       {screen === 'answer' && <AnswerPhase room={room} />}
       {screen === 'duel' && <DuelView room={room} reveal />}
       {screen === 'scores' && <Scores room={room} />}

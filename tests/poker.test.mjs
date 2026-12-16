@@ -1,0 +1,232 @@
+// Тесты логики покера: node --experimental-strip-types --test tests/poker.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  bestHand,
+  buildPots,
+  compareScores,
+  newPoker,
+  pokerTick,
+  applyAction,
+  potTotal,
+  pokerStandings,
+  START_STACK,
+  LEVEL_MS,
+  REBUY_LEVELS,
+} from '../src/poker.ts';
+
+const h = (s) => s.split(' ');
+const cmp = (a, b) => Math.sign(compareScores(bestHand(h(a)).score, bestHand(h(b)).score));
+
+test('названия комбинаций', () => {
+  const cases = [
+    ['As Ks Qs Js Ts 2d 3c', 'Роял-флеш'],
+    ['9h 8h 7h 6h 5h Ad Ac', 'Стрит-флеш'],
+    ['7c 7d 7h 7s Kd 2c 3c', 'Каре'],
+    ['Qc Qd Qh 2s 2d 9c 8c', 'Фулл-хаус'],
+    ['Ac 9c 7c 4c 2c Kd Kh', 'Флеш'],
+    ['Ad 2c 3h 4s 5d Kc Qc', 'Стрит'],
+    ['Td 9c 8h 7s 6d 2c 2h', 'Стрит'],
+    ['8c 8d 8h Ks 3d 2c 5c', 'Сет'],
+    ['Jc Jd 4h 4s Ad 2c 9c', 'Две пары'],
+    ['Tc Td 4h 7s Ad 2c 9c', 'Пара'],
+    ['Ac Jd 4h 7s 9d 2c 3h', 'Старшая карта'],
+  ];
+  for (const [cards, name] of cases) assert.equal(bestHand(h(cards)).name, name, cards);
+});
+
+test('сравнение рук и кикеры', () => {
+  assert.equal(cmp('Ah Ad Kc 7s 2d 3c 9h', 'As Ac Qc 7d 2s 3d 9c'), 1); // кикер K > Q
+  assert.equal(cmp('2h 3d 4c 5s 6d Kc Kh', 'Ah 2d 3c 4s 5d Kd Ks'), 1); // стрит до 6 > стрит до 5
+  assert.equal(cmp('Kh Kd Qc Qs 2d 3c 4h', 'Kc Ks Jc Js Ad 3h 4d'), 1); // KKQQ > KKJJ
+  assert.equal(cmp('Ah Kh 2c 3d 7s 9c Jd', 'Ad Kd 2s 3h 7c 9d Jc'), 0); // одинаково — делёж
+  assert.equal(cmp('9c 9d 9h 2s 2d 3c 4h', '8c 8d 8h As Ad Kc Kh'), 1); // 999-22 > 888-AA
+  assert.equal(cmp('Ac 9c 7c 4c 2c', 'Kc Qc Jc 9c 8c'), 1); // флеш со старшим тузом
+});
+
+test('побочные банки', () => {
+  // A олл-ин 100, B и C по 300, D сбросил после 50.
+  const pots = buildPots({ A: 100, B: 300, C: 300, D: 50 }, ['A', 'B', 'C']);
+  assert.deepEqual(pots, [
+    { amount: 350, eligible: ['A', 'B', 'C'] },
+    { amount: 400, eligible: ['B', 'C'] },
+  ]);
+  // Сбросивший вложил больше всех оставшихся — излишек в последний банк.
+  const pots2 = buildPots({ A: 100, B: 200 }, ['A']);
+  assert.deepEqual(pots2, [{ amount: 300, eligible: ['A'] }]);
+});
+
+// ——— Полные раздачи ———
+
+const players = ['p1', 'p2', 'p3', 'p4'];
+function ctx(now, acts = {}, extra = {}) {
+  return { now, speed: 1, players, active: players, online: players, acts, ...extra };
+}
+const chips = (p) => Object.values(p.seats).reduce((s, x) => s + x.stack, 0) + potTotal(p);
+
+/** Играем, пока раздача не закончится; strategy(p, uid) → ход. */
+function playHand(p, strategy, t0) {
+  let now = t0;
+  for (let i = 0; i < 200; i++) {
+    if (p.result) return { p, now };
+    const uid = p.toAct;
+    const acts = uid ? { [uid]: { ...strategy(p, uid), seq: p.seq } } : {};
+    if (!uid) now = Math.max(now, p.deadline);
+    const r = pokerTick(p, ctx(now, acts));
+    if (r.state) p = r.state;
+    assert.equal(chips(p), START_STACK * players.length, 'фишки не должны появляться и исчезать');
+  }
+  throw new Error('раздача не закончилась');
+}
+
+function firstHand() {
+  const p0 = newPoker(players, 0);
+  const r = pokerTick(p0, ctx(0));
+  return r.state;
+}
+
+test('первая раздача: блайнды и ход', () => {
+  const p = firstHand();
+  assert.equal(p.hand, 1);
+  assert.equal(p.street, 'preflop');
+  assert.equal(potTotal(p), 30);
+  assert.ok(p.toAct);
+  for (const uid of players) assert.equal(p.seats[uid].cards.length, 2);
+});
+
+test('все сбросили — банк забирает последний', () => {
+  const { p } = playHand(firstHand(), () => ({ type: 'fold' }), 0);
+  assert.equal(p.result.wins.length, 1);
+  assert.equal(p.result.wins[0].amount, 30);
+  assert.equal(p.result.wins[0].hand, '');
+});
+
+test('все чекают и коллируют до вскрытия', () => {
+  const { p } = playHand(firstHand(), (p, uid) => ({ type: p.currentBet > p.seats[uid].bet ? 'call' : 'check' }), 0);
+  assert.equal(p.street, 'showdown');
+  assert.equal(p.board.length, 5);
+  assert.equal(p.result.wins.reduce((s, w) => s + w.amount, 0), 80);
+  assert.equal(p.result.shown.length, 4);
+});
+
+test('все в олл-ин: стол докладывается сам, фишки сходятся', () => {
+  for (let k = 0; k < 30; k++) {
+    const { p } = playHand(firstHand(), () => ({ type: 'allin' }), 0);
+    assert.equal(p.street, 'showdown');
+    assert.equal(p.board.length, 5);
+    assert.equal(p.result.wins.reduce((s, w) => s + w.amount, 0), START_STACK * 4);
+  }
+});
+
+test('большой блайнд получает право хода, если все заколлировали', () => {
+  let p = firstHand();
+  const bbUid = players.find((u) => p.seats[u].bet === 20);
+  let guard = 0;
+  while (p.toAct !== bbUid && guard++ < 10) {
+    const r = pokerTick(p, ctx(1, { [p.toAct]: { type: 'call', seq: p.seq } }));
+    p = r.state;
+  }
+  assert.equal(p.toAct, bbUid);
+  assert.equal(p.street, 'preflop');
+});
+
+test('рейз ниже минимального поднимается до минимума', () => {
+  let p = firstHand();
+  const uid = p.toAct;
+  p = pokerTick(p, ctx(1, { [uid]: { type: 'raise', to: 25, seq: p.seq } })).state;
+  assert.equal(p.seats[uid].bet, 40);
+  assert.equal(p.currentBet, 40);
+});
+
+test('время вышло — чек или пас', () => {
+  let p = firstHand();
+  const uid = p.toAct;
+  p = pokerTick(p, ctx(p.deadline + 1)).state;
+  assert.equal(p.seats[uid].folded, true);
+});
+
+test('устаревший ход не срабатывает', () => {
+  let p = firstHand();
+  const r = pokerTick(p, ctx(1, { [p.toAct]: { type: 'fold', seq: p.seq - 1 } }));
+  assert.equal(r.state, null);
+  assert.deepEqual(r.clear, [p.toAct]);
+});
+
+test('ребай и вылет', () => {
+  let p = firstHand();
+  // p1 проиграл всё.
+  p = structuredClone(p);
+  const total = potTotal(p);
+  for (const u of players) {
+    p.seats[u].stack += p.seats[u].total;
+    p.seats[u].total = 0;
+    p.seats[u].bet = 0;
+  }
+  assert.equal(total, 30);
+  p.seats.p2.stack += p.seats.p1.stack;
+  p.seats.p1.stack = 0;
+  p.result = { wins: [], shown: [] };
+  p.deadline = 10;
+  // Ребай в паузе после раздачи.
+  let r = pokerTick(p, ctx(5, { p1: { type: 'rebuy', seq: 0 } }));
+  assert.equal(r.state.seats.p1.stack, START_STACK);
+  assert.equal(r.state.seats.p1.rebuys, 1);
+  // После окна ребаев — вылет.
+  p.seats.p3.stack += p.seats.p1.stack;
+  p.seats.p1.stack = 0;
+  const late = REBUY_LEVELS * LEVEL_MS + 1;
+  r = pokerTick(p, ctx(late, { p1: { type: 'rebuy', seq: 0 } }));
+  assert.equal(r.state.seats.p1.stack, 0);
+  assert.deepEqual(r.state.out, ['p1']);
+  assert.equal(r.state.seats.p1.inHand, false);
+});
+
+test('игра до последнего с фишками', () => {
+  let p = firstHand();
+  let now = REBUY_LEVELS * LEVEL_MS + 1; // ребаи закрыты
+  for (let hand = 0; hand < 500 && !p.over; hand++) {
+    const res = playHand(p, () => ({ type: 'allin' }), now);
+    p = res.p;
+    now = Math.max(res.now, p.deadline);
+    const r = pokerTick(p, ctx(now));
+    if (r.state) p = r.state;
+  }
+  assert.equal(p.over, true);
+  const st = pokerStandings(p);
+  assert.equal(st[0].stack, START_STACK * 4);
+  assert.equal(st.length, 4);
+  assert.equal(p.out.length, 3);
+});
+
+test('applyAction: колл больше стека — олл-ин', () => {
+  const p = firstHand();
+  const uid = p.toAct;
+  p.seats[uid].stack = 5;
+  applyAction(p, uid, { type: 'call' }, ctx(1));
+  assert.equal(p.seats[uid].allIn, true);
+  assert.equal(p.seats[uid].bet, 5);
+});
+
+test('случайные игры: фишки сходятся, ничего не зависает', () => {
+  const types = ['fold', 'check', 'call', 'raise', 'raise', 'allin', 'call', 'check'];
+  for (let game = 0; game < 40; game++) {
+    let p = firstHand();
+    let now = REBUY_LEVELS * LEVEL_MS + 1;
+    for (let hand = 0; hand < 400 && !p.over; hand++) {
+      const res = playHand(
+        p,
+        (p) => {
+          const type = types[Math.floor(Math.random() * types.length)];
+          return { type, to: p.currentBet + Math.floor(Math.random() * 300) };
+        },
+        now,
+      );
+      p = res.p;
+      for (const w of p.result.wins) assert.ok(w.amount > 0);
+      now = Math.max(res.now, p.deadline);
+      const r = pokerTick(p, ctx(now));
+      if (r.state) p = r.state;
+    }
+    assert.equal(p.over, true, 'игра должна закончиться');
+  }
+});

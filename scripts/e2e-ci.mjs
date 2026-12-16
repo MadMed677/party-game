@@ -23,8 +23,12 @@ async function waitForServer(url, ms = 60_000) {
 let code = 1;
 try {
   await waitForServer('http://127.0.0.1:5173/');
-  const test = spawn('node', ['tests/e2e.mjs'], { stdio: 'inherit', env: { ...process.env, BASE: 'http://127.0.0.1:5173/' } });
-  code = await new Promise((r) => test.on('exit', (c) => r(c ?? 1)));
+  const run = (file) =>
+    new Promise((r) => spawn('node', [file], { stdio: 'inherit', env: { ...process.env, BASE: 'http://127.0.0.1:5173/' } }).on('exit', (c) => r(c ?? 1)));
+  // Каждую игру — отдельным прогоном; падение любой — падение всего.
+  const tests = process.env.E2E ? process.env.E2E.split(',') : ['tests/e2e.mjs', 'tests/poker-e2e.mjs'];
+  code = 0;
+  for (const file of tests) code ||= await run(file);
 } catch (e) {
   console.error(e);
 } finally {
