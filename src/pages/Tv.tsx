@@ -31,6 +31,7 @@ import {
 } from '../game';
 import { PokerTv } from './Poker';
 import { isMuted, setMuted, sfx, unlockAudio } from '../sound';
+import { isVoiceOn, setVoiceOn, watchVoiceClips } from '../voice';
 import { Avatar, Logo, PlayerChip, Timer, plural } from '../components';
 import { go } from '../App';
 import type { GameMode, Room, RoundData } from '../types';
@@ -88,6 +89,8 @@ export default function Tv({ code }: { code: string }) {
   }, [isHost]);
 
   useTvSounds(room);
+  // Записи голоса дилера грузим заранее, ещё в лобби.
+  useEffect(() => (isHost ? watchVoiceClips() : undefined), [isHost]);
 
   if (authError || roomError) return <ErrorScreen text={authError || roomError} />;
   if (!user || room === undefined) return <div className="screen center muted">Загрузка…</div>;
@@ -175,6 +178,7 @@ function useTvSounds(room: Room | null | undefined) {
 
 export function TvFooter({ room, code, onSkip }: { room: Room; code: string; onSkip: () => void }) {
   const [muted, setM] = useState(isMuted());
+  const [voice, setVoice] = useState(isVoiceOn());
   return (
     <footer className="tv-footer">
       <Logo small />
@@ -187,6 +191,18 @@ export function TvFooter({ room, code, onSkip }: { room: Room; code: string; onS
       {room.state.deadline > 0 && (
         <button className="btn ghost" onClick={onSkip} title="Закончить фазу сейчас">
           Дальше ⏭
+        </button>
+      )}
+      {modeOf(room) === 'poker' && (
+        <button
+          className="btn ghost"
+          onClick={() => {
+            setVoiceOn(!voice);
+            setVoice(!voice);
+          }}
+          title="Голос дилера"
+        >
+          {voice ? '🎙 Дилер' : '🎙 Дилер выкл.'}
         </button>
       )}
       <button

@@ -80,6 +80,10 @@ export default function Home() {
 
       {(error || authError) && <p className="error">{error || authError}</p>}
 
+      <button className="btn ghost small" onClick={() => go('voice')}>
+        🎙 Озвучить дилера для покера
+      </button>
+
       <details className="card rules">
         <summary>Как играть</summary>
         <ol>

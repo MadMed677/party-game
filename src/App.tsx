@@ -4,11 +4,13 @@ import Home from './pages/Home';
 import Tv from './pages/Tv';
 import Player from './pages/Player';
 import Demo from './pages/Demo';
+import Studio from './pages/Studio';
 import { Snow } from './components';
 
-// Адреса: #/ — главная, #/tv/1234 — экран ТВ, #/1234 — телефон игрока.
-function parseHash(): { page: 'home' | 'tv' | 'play' | 'demo'; code: string } {
+// Адреса: #/ — главная, #/tv/1234 — экран ТВ, #/1234 — телефон игрока, #/voice — студия озвучки.
+function parseHash(): { page: 'home' | 'tv' | 'play' | 'demo' | 'voice'; code: string } {
   const h = location.hash.replace(/^#\/?/, '');
+  if (h.startsWith('voice')) return { page: 'voice', code: '' };
   const demo = h.match(/^demo\/([\w-]+)/);
   if (demo) return { page: 'demo', code: demo[1] };
   const tv = h.match(/^tv\/(\d{4})/);
@@ -48,6 +50,7 @@ export default function App() {
       {route.page === 'play' && <Player key={route.code} code={route.code} />}
       {route.page === 'home' && <Home />}
       {route.page === 'demo' && <Demo screen={route.code} />}
+      {route.page === 'voice' && <Studio />}
     </>
   );
 }

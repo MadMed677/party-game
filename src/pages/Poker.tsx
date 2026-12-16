@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ref, set } from 'firebase/database';
-import { db, errorText } from '../firebase';
+import { db, errorText, serverNow } from '../firebase';
+import { dealerSays, type VoiceEvent } from '../voice';
 import { secondsLeft, useNow } from '../hooks';
 import { vipId } from '../game';
 import {
@@ -11,6 +12,8 @@ import {
   SUIT_SYMBOL,
   START_STACK,
   canRebuy,
+  rebuyOpen,
+  HAND_NAMES,
   isRed,
   normalizePoker,
   pokerStandings,
@@ -70,9 +73,56 @@ function useClock(room: Room, p: PokerState) {
 export function PokerTv({ room, onEnd, onAgain }: { room: Room; onEnd: () => void; onAgain: () => void }) {
   const p = normalizePoker(room.poker);
   usePokerSounds(p);
+  useDealerVoice(room, p);
   if (!p) return null;
   if (p.over) return <PokerEnd room={room} p={p} onAgain={onAgain} />;
   return <PokerTable room={room} p={p} onEnd={onEnd} />;
+}
+
+// Чем выше в списке, тем важнее: из нескольких событий сразу дилер говорит про главное.
+const PRIORITY: VoiceEvent[] = ['over', 'rebuyclosed', 'monster', 'allin', 'bust', 'showdown', 'rebuy', 'blinds', 'timeout', 'winfold', 'raise', 'river', 'turn', 'flop', 'fold', 'start', 'deal'];
+
+/** Дилер комментирует события за столом. */
+function useDealerVoice(room: Room, p: PokerState | null) {
+  const prev = useRef<PokerState | null>(null);
+  const wasOpen = useRef<boolean | null>(null);
+  useEffect(() => {
+    const was = prev.current;
+    prev.current = p;
+    if (!p) return;
+    const ev = new Set<VoiceEvent>();
+    const now = serverNow();
+    const open = rebuyOpen(p, now, room.speed ?? 1);
+    if (wasOpen.current === true && !open) ev.add('rebuyclosed');
+    wasOpen.current = open;
+    if (!was) {
+      if (p.hand <= 1 && !p.over && !p.result) ev.add('start');
+    } else {
+      if (p.over && !was.over) ev.add('over');
+      if (p.hand > was.hand) ev.add('deal');
+      if (p.level > was.level && p.hand > was.hand) ev.add('blinds');
+      if (p.out.length > was.out.length) ev.add('bust');
+      if (p.street !== was.street && p.hand === was.hand) {
+        if (p.street === 'flop' || p.street === 'turn' || p.street === 'river') ev.add(p.street);
+      }
+      if (p.result && !was.result) {
+        const cats = p.result.wins.map((w) => HAND_NAMES.indexOf(w.hand));
+        if (Math.max(...cats) >= HAND_NAMES.indexOf('Фулл-хаус')) ev.add('monster');
+        else if (cats.some((c) => c >= 0)) ev.add('showdown');
+        else ev.add('winfold');
+      }
+      const last = p.last;
+      if (last && (last.uid !== was.last?.uid || last.text !== was.last?.text || p.seq !== was.seq)) {
+        if (last.text.startsWith('ребай')) ev.add('rebuy');
+        else if (last.text.startsWith('олл-ин')) ev.add('allin');
+        else if (/^(рейз|ставка)/.test(last.text)) ev.add('raise');
+        else if (was.toAct === last.uid && was.deadline > 0 && now >= was.deadline - 300) ev.add('timeout');
+        else if (last.text === 'пас') ev.add('fold');
+      }
+    }
+    const top = PRIORITY.find((e) => ev.has(e));
+    if (top) dealerSays(top);
+  });
 }
 
 function usePokerSounds(p: PokerState | null) {

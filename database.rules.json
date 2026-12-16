@@ -75,6 +75,22 @@
           }
         }
       }
+    },
+    "voice": {
+      ".read": "auth != null",
+      "$id": {
+        ".write": "auth != null",
+        ".validate": "$id.matches(/^[a-z]+-[0-9]+$/) && newData.hasChildren(['data', 'at']) && newData.child('data').isString() && newData.child('data').val().beginsWith('data:audio/') && newData.child('data').val().length < 1000000",
+        "data": {
+          ".validate": true
+        },
+        "at": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     }
   }
 }
