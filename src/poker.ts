@@ -18,6 +18,8 @@ export const RUNOUT_MS = 2_000;
 /** Сколько показываем итог раздачи. */
 export const RESULT_MS = 4_000;
 export const SHOWDOWN_MS = 8_000;
+/** После раздачи ждём кнопку «Готов» от всех; если кто-то пропал — не дольше 5 минут. */
+export const READY_WAIT_MS = 5 * 60_000;
 
 export const BLINDS: [number, number][] = [
   [10, 20], [15, 30], [25, 50], [50, 100], [75, 150], [100, 200], [150, 300], [200, 400],
@@ -27,7 +29,7 @@ export const BLINDS: [number, number][] = [
 // ——— Типы ———
 
 export type Street = 'preflop' | 'flop' | 'turn' | 'river' | 'showdown';
-export type ActType = 'fold' | 'check' | 'call' | 'raise' | 'allin' | 'rebuy';
+export type ActType = 'fold' | 'check' | 'call' | 'raise' | 'allin' | 'rebuy' | 'ready';
 
 export interface PokerAct {
   type: ActType;
@@ -85,7 +87,14 @@ export interface PokerState {
   /** Последнее действие для подписи на ТВ. */
   last: { uid: string; text: string } | null;
   /** Итог раздачи: пока он есть, идёт пауза перед следующей. */
-  result: { wins: HandWin[]; shown: string[] } | null;
+  result: {
+    wins: HandWin[];
+    shown: string[];
+    /** Комбинация каждого, кто дошёл до вскрытия. */
+    hands: Record<string, string>;
+    /** Кто нажал «Готов к следующей раздаче». */
+    ready: string[];
+  } | null;
   /** Карты открыты: все в олл-ине или вскрытие. */
   open: boolean;
   /** Ждём, пока наберётся хотя бы двое с фишками. */
@@ -273,7 +282,12 @@ export function normalizePoker(raw: Partial<PokerState> | null | undefined): Pok
     minRaise: raw.minRaise ?? 0,
     last: raw.last ?? null,
     result: raw.result
-      ? { wins: (raw.result.wins ?? []).map((w) => ({ uid: w.uid, amount: w.amount ?? 0, hand: w.hand ?? '', best: w.best ?? [] })), shown: raw.result.shown ?? [] }
+      ? {
+          wins: (raw.result.wins ?? []).map((w) => ({ uid: w.uid, amount: w.amount ?? 0, hand: w.hand ?? '', best: w.best ?? [] })),
+          shown: raw.result.shown ?? [],
+          hands: raw.result.hands ?? {},
+          ready: raw.result.ready ?? [],
+        }
       : null,
     open: raw.open ?? false,
     waiting: raw.waiting ?? false,
@@ -503,8 +517,10 @@ function showdown(p: PokerState, ctx: TickContext) {
       .sort((a, b) => b[1] - a[1])
       .map(([uid, amount]) => ({ uid, amount, hand: hands[uid].name, best: hands[uid].best })),
     shown: live,
+    hands: Object.fromEntries(live.map((uid) => [uid, hands[uid].name])),
+    ready: [],
   };
-  p.deadline = ctx.now + ms(ctx, SHOWDOWN_MS);
+  p.deadline = ctx.now + ms(ctx, READY_WAIT_MS);
 }
 
 function winByFold(p: PokerState, uid: string, ctx: TickContext) {
@@ -515,8 +531,8 @@ function winByFold(p: PokerState, uid: string, ctx: TickContext) {
     p.seats[u].total = 0; // банк разыгран
   }
   p.toAct = '';
-  p.result = { wins: [{ uid, amount, hand: '', best: [] }], shown: [] };
-  p.deadline = ctx.now + ms(ctx, RESULT_MS);
+  p.result = { wins: [{ uid, amount, hand: '', best: [] }], shown: [], hands: {}, ready: [] };
+  p.deadline = ctx.now + ms(ctx, READY_WAIT_MS);
 }
 
 /** Применить ход игрока. Неправильный ход превращается в ближайший допустимый. */
@@ -572,6 +588,16 @@ export function pokerTick(input: PokerState, ctx: TickContext): TickResult {
   let changed = false;
   const clear: string[] = [];
 
+  // «Готов к следующей раздаче».
+  for (const [uid, act] of Object.entries(ctx.acts)) {
+    if (act?.type !== 'ready') continue;
+    clear.push(uid);
+    if (p.result && act.seq === p.hand && !p.result.ready.includes(uid)) {
+      p.result.ready.push(uid);
+      changed = true;
+    }
+  }
+
   // Ребаи — в любой момент, когда можно.
   for (const [uid, act] of Object.entries(ctx.acts)) {
     if (act?.type !== 'rebuy') continue;
@@ -592,7 +618,7 @@ export function pokerTick(input: PokerState, ctx: TickContext): TickResult {
     startHand(p, ctx);
     if (JSON.stringify(p) !== before) changed = true;
   } else if (p.result || (!p.toAct && p.hand === 0)) {
-    if (ctx.now >= p.deadline) {
+    if (ctx.now >= p.deadline || (p.result && allReady(p, ctx))) {
       startHand(p, ctx);
       changed = true;
     }
@@ -604,7 +630,7 @@ export function pokerTick(input: PokerState, ctx: TickContext): TickResult {
   } else {
     const uid = p.toAct;
     const act = ctx.acts[uid];
-    if (act && act.type !== 'rebuy' && act.seq === p.seq) {
+    if (act && act.type !== 'rebuy' && act.type !== 'ready' && act.seq === p.seq) {
       applyAction(p, uid, act, ctx);
       clear.push(uid);
       changed = true;
@@ -619,11 +645,21 @@ export function pokerTick(input: PokerState, ctx: TickContext): TickResult {
   return { state: changed ? p : null, clear: clearStale(p, ctx, clear) };
 }
 
+/** Кого ждём перед следующей раздачей: всех на связи, у кого есть фишки. */
+export function readyNeeded(p: PokerState, online: string[], players: string[]): string[] {
+  return p.order.filter((u) => players.includes(u) && online.includes(u) && (p.seats[u]?.stack ?? 0) > 0);
+}
+
+function allReady(p: PokerState, ctx: TickContext): boolean {
+  const ready = p.result?.ready ?? [];
+  return readyNeeded(p, ctx.online, ctx.players).every((u) => ready.includes(u));
+}
+
 /** Убираем устаревшие нажатия, чтобы они не сработали в следующем ходе. */
 function clearStale(p: PokerState, ctx: TickContext, clear: string[]): string[] {
   for (const [uid, act] of Object.entries(ctx.acts)) {
     if (!act || clear.includes(uid)) continue;
-    if (act.type === 'rebuy') continue;
+    if (act.type === 'rebuy' || act.type === 'ready') continue;
     if (act.seq !== p.seq || uid !== p.toAct) clear.push(uid);
   }
   return clear;

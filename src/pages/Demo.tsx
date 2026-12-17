@@ -96,7 +96,7 @@ function PhoneFrame({ room, uid, children }: { room: Room; uid: string; children
 
 export default function Demo({ screen }: { screen: string }) {
   const [deadline] = useState(() => serverNow() + 47_500);
-  const [poker] = useState(() => (screen.includes('poker') ? pokerFixture(screen === 'poker-result') : undefined));
+  const [poker] = useState(() => (screen.includes('poker') ? pokerFixture(screen.endsWith('poker-result')) : undefined));
   const room = fixture(screen, deadline);
   const noop = () => {};
   if (poker) {
@@ -104,6 +104,12 @@ export default function Demo({ screen }: { screen: string }) {
     room.state = { ...room.state, phase: 'poker', deadline: poker.deadline };
   }
   switch (screen) {
+    case 'phone-poker-result':
+      return (
+        <PhoneFrame room={room} uid={poker!.result!.shown[0]}>
+          <PokerPhone room={room} code="4821" uid={poker!.result!.shown[0]} />
+        </PhoneFrame>
+      );
     case 'phone-poker':
       return (
         <PhoneFrame room={room} uid={poker!.toAct}>

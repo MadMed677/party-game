@@ -116,7 +116,12 @@ async function runBot(browser, i) {
   while (Date.now() < until) {
     try {
       const st = await readState(page);
-      if (st.rebuy) {
+      const ready = page.getByRole('button', { name: /Готов к следующей/ });
+      if (await ready.count()) {
+        await sleep(2000 + Math.random() * 3000); // посмотреть на итог
+        await ready.click().catch(() => {});
+        log(name, 'готов ✋');
+      } else if (st.rebuy) {
         await page.getByRole('button', { name: /Ребай/ }).click();
         log(name, 'беру ребай 💸');
       } else if (st.myTurn) {

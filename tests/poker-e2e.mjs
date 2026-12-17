@@ -78,6 +78,15 @@ while (Date.now() - start < 240_000 && maxHand < HANDS) {
     }
   }
   for (const [i, p] of phones.entries()) {
+    const ready = p.getByRole('button', { name: /Готов к следующей/ });
+    if (await ready.count()) {
+      if (!shots.has('ready')) {
+        shots.add('ready');
+        await p.screenshot({ path: `${SHOTS}/poker-phone-ready.png` });
+      }
+      await ready.click().catch(() => {});
+      continue;
+    }
     const rebuy = p.getByRole('button', { name: /Ребай/ });
     if (await rebuy.count()) {
       await rebuy.click().catch(() => {});

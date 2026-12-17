@@ -14,6 +14,8 @@ import {
   canRebuy,
   rebuyOpen,
   HAND_NAMES,
+  bestHand,
+  readyNeeded,
   isRed,
   normalizePoker,
   pokerStandings,
@@ -23,6 +25,7 @@ import {
 } from '../poker';
 import { sfx } from '../sound';
 import { Avatar, PlayerChip } from '../components';
+import { HelpButtons } from './PokerHelp';
 import type { Room } from '../types';
 
 // ——— Карты ———
@@ -171,6 +174,7 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
         {nextLevel > 0 && <span className="muted">↑ через {mmss(nextLevel)}</span>}
         <span className={rebuyLeft > 0 ? 'rebuy-open' : 'muted'}>{rebuyLeft > 0 ? `Ребаи ещё ${mmss(rebuyLeft)}` : 'Ребаи закрыты — до последнего!'}</span>
         <span className="spacer" />
+        <HelpButtons />
         <button
           className="btn ghost small"
           onClick={() => {
@@ -190,6 +194,7 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
             <div key={message} className={`poker-msg${p.result ? ' big' : ''}`}>
               {message}
             </div>
+            {p.result && <ReadyCount room={room} p={p} />}
           </div>
           {seats.map((uid, i) => {
             const angle = Math.PI / 2 + (2 * Math.PI * i) / n;
@@ -210,6 +215,17 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
           })}
         </div>
       </div>
+    </div>
+  );
+}
+
+function ReadyCount({ room, p }: { room: Room; p: PokerState }) {
+  const online = Object.keys(room.players ?? {}).filter((u) => room.presence?.[u] === true);
+  const need = readyNeeded(p, online, Object.keys(room.players ?? {}));
+  const ready = need.filter((u) => p.result!.ready.includes(u)).length;
+  return (
+    <div className="ready-count">
+      Готовы к следующей раздаче: <b>{ready} из {need.length}</b> — жмите «Готов» на телефонах
     </div>
   );
 }
@@ -250,7 +266,9 @@ function TvSeat({ room, p, uid, now, speed, win, style }: { room: Room; p: Poker
         {p.dealer === uid && s.inHand && <span className="dealer">D</span>}
         {s.rebuys > 0 && <span className="rebuys" title="Ребаи">×{s.rebuys + 1}</span>}
       </div>
-      {status && <span className="seat-status">{status}</span>}
+      {p.result?.hands[uid] && <span className={`seat-hand${win ? ' win' : ''}`}>{p.result.hands[uid]}</span>}
+      {p.result && p.result.ready.includes(uid) && <span className="seat-ready">✅ готов</span>}
+      {status && !p.result?.hands[uid] && <span className="seat-status">{status}</span>}
       {s.bet > 0 && <span className="seat-bet">{fmt(s.bet)}</span>}
       {turn && p.deadline > 0 && (
         <div className="seat-timer">
@@ -316,7 +334,8 @@ export function PokerPhone({ room, code, uid }: { room: Room; code: string; uid:
   async function send(type: ActType, to?: number) {
     setError('');
     try {
-      await set(ref(db, `rooms/${code}/pokerAct/${uid}`), to === undefined ? { type, seq: p!.seq } : { type, seq: p!.seq, to });
+      const seq = type === 'ready' ? p!.hand : p!.seq;
+      await set(ref(db, `rooms/${code}/pokerAct/${uid}`), to === undefined ? { type, seq } : { type, seq, to });
     } catch (e) {
       setError(errorText(e));
     }
@@ -335,14 +354,17 @@ export function PokerPhone({ room, code, uid }: { room: Room; code: string; uid:
   const mine = p.result?.wins.find((w) => w.uid === uid);
   const toCall = Math.max(0, p.currentBet - seat.bet);
   const pot = p.result ? p.result.wins.reduce((s, w) => s + w.amount, 0) : potTotal(p);
+  const current = seat.inHand && !seat.folded ? currentHand(seat.cards, p.board) : '';
 
   return (
     <div className="poker-phone">
+      <HelpButtons mine={current || undefined} />
       <div className="pp-stack">
         Фишки <b>{fmt(seat.stack)}</b>
         {seat.bet > 0 && <span className="muted"> · в ставке {fmt(seat.bet)}</span>}
       </div>
       {seat.inHand ? <MyCards p={p} uid={uid} /> : null}
+      {current && <div className="my-hand">У тебя сейчас: <b>{current}</b></div>}
       {p.board.length > 0 && <Board p={p} size="sm" />}
       <div className="pp-pot">
         Банк {fmt(pot)} · блайнды {fmt(p.sb)}/{fmt(p.bb)}
@@ -353,9 +375,8 @@ export function PokerPhone({ room, code, uid }: { room: Room; code: string; uid:
           Ты забираешь {fmt(mine.amount)}
           {mine.hand ? ` — ${mine.hand}` : ''}! 🎉
         </div>
-      ) : p.result ? (
-        <p className="muted">Следующая раздача через пару секунд…</p>
       ) : null}
+      {p.result && <ReadyBlock room={room} p={p} uid={uid} onReady={() => send('ready')} />}
 
       {seat.stack <= 0 && !(seat.inHand && !seat.folded && !p.result) ? (
         canRebuy(p, uid, now, speed) ? (
@@ -375,6 +396,41 @@ export function PokerPhone({ room, code, uid }: { room: Room; code: string; uid:
         <p className="muted">Ждём хотя бы двух игроков с фишками…</p>
       ) : null}
       {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
+/** Текущая комбинация игрока: на префлопе — пара или старшая карта. */
+function currentHand(cards: string[], board: string[]): string {
+  if (cards.length < 2) return '';
+  if (board.length === 0) return cards[0][0] === cards[1][0] ? 'Пара' : 'Старшая карта';
+  return bestHand([...cards, ...board]).name;
+}
+
+function ReadyBlock({ room, p, uid, onReady }: { room: Room; p: PokerState; uid: string; onReady: () => void }) {
+  const [pressed, setPressed] = useState(false);
+  const r = p.result!;
+  const online = Object.keys(room.players ?? {}).filter((u) => room.presence?.[u] === true);
+  const need = readyNeeded(p, online, Object.keys(room.players ?? {}));
+  const waiting = need.filter((u) => !r.ready.includes(u));
+  const iAmReady = r.ready.includes(uid) || pressed;
+  return (
+    <div className="ready-block">
+      {need.includes(uid) && !iAmReady ? (
+        <button
+          className="btn primary big"
+          onClick={() => {
+            setPressed(true);
+            onReady();
+          }}
+        >
+          Готов к следующей раздаче ✋
+        </button>
+      ) : (
+        <p className="muted">
+          {waiting.length ? `Ждём: ${waiting.map((u) => room.players?.[u]?.name).join(', ')}` : 'Раздаём…'}
+        </p>
+      )}
     </div>
   );
 }

@@ -61,7 +61,7 @@
             ".write": "auth != null && auth.uid == $uid && root.child('rooms').child($code).child('players').child(auth.uid).exists() && root.child('rooms').child($code).child('state/phase').val() == 'poker'",
             ".validate": "newData.hasChildren(['type', 'seq']) && newData.child('seq').isNumber()",
             "type": {
-              ".validate": "newData.isString() && newData.val().matches(/^(fold|check|call|raise|allin|rebuy)$/)"
+              ".validate": "newData.isString() && newData.val().matches(/^(fold|check|call|raise|allin|rebuy|ready)$/)"
             },
             "seq": {
               ".validate": "newData.isNumber()"

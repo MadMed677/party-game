@@ -230,3 +230,33 @@ test('случайные игры: фишки сходятся, ничего н�
     assert.equal(p.over, true, 'игра должна закончиться');
   }
 });
+
+test('следующая раздача — когда все нажали «Готов»', () => {
+  const { p: done } = playHand(firstHand(), () => ({ type: 'fold' }), 0);
+  let p = done;
+  assert.ok(p.result);
+  // Без «Готов» — ждём.
+  assert.equal(pokerTick(p, ctx(1000)).state, null);
+  // Трое из четырёх готовы — всё ещё ждём.
+  for (const uid of players.slice(0, 3)) p = pokerTick(p, ctx(1000, { [uid]: { type: 'ready', seq: p.hand } })).state;
+  assert.equal(p.result.ready.length, 3);
+  assert.equal(p.hand, 1);
+  // Четвёртый — новая раздача.
+  p = pokerTick(p, ctx(1000, { p4: { type: 'ready', seq: p.hand } })).state;
+  assert.equal(p.hand, 2);
+  assert.equal(p.result, null);
+});
+
+test('«Готов» не ждём от тех, кто не на связи', () => {
+  const { p: done } = playHand(firstHand(), () => ({ type: 'fold' }), 0);
+  const online = ['p1', 'p2'];
+  let p = pokerTick(done, ctx(1000, { p1: { type: 'ready', seq: done.hand } }, { online })).state;
+  assert.equal(p.hand, 1);
+  p = pokerTick(p, ctx(1000, { p2: { type: 'ready', seq: p.hand } }, { online })).state;
+  assert.equal(p.hand, 2);
+});
+
+test('на вскрытии подписаны комбинации всех', () => {
+  const { p } = playHand(firstHand(), (p, uid) => ({ type: p.currentBet > p.seats[uid].bet ? 'call' : 'check' }), 0);
+  assert.equal(Object.keys(p.result.hands).length, 4);
+});
