@@ -339,3 +339,11 @@
   display: flex;
   gap: 8px;
 }
+
+.quiz-phone-fact {
+  font-size: 1rem;
+  text-align: left;
+  padding: 12px 14px;
+  width: 100%;
+  box-sizing: border-box;
+}

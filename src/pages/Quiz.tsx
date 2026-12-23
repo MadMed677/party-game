@@ -342,6 +342,7 @@ function PhoneResult({ room, q, uid }: { room: Room; q: QuizState; uid: string }
       <p>
         Правильно: <b>{question.options[question.answer]}</b>
       </p>
+      <div className="quiz-fact quiz-phone-fact">💡 {question.fact}</div>
       {q.result?.fastest === uid && q.stage === 'reveal' && <p className="note">⚡ Ты быстрее всех — выбираешь следующий вопрос!</p>}
       <p className="muted">Счёт: {q.scores[uid] ?? 0}</p>
       {q.stage === 'reveal' && q.result?.fastest && q.result.fastest !== uid && <p className="muted small-note">Дальше выбирает {nameOf(room, q.result.fastest)}</p>}
