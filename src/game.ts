@@ -524,8 +524,30 @@ export function endPoker(room: Room): Updates | null {
 
 // ——— Викторина ———
 
+// Какие вопросы уже сыгрывали — хранится на устройстве ТВ, чтобы следующая партия собиралась из новых.
+const PLAYED_KEY = 'quiz-played';
+
+export function loadPlayed(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(PLAYED_KEY) ?? '[]');
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+export function savePlayed(ids: string[]) {
+  const all = new Set([...loadPlayed(), ...ids]);
+  localStorage.setItem(PLAYED_KEY, JSON.stringify([...all]));
+}
+
+export function resetPlayed() {
+  localStorage.removeItem(PLAYED_KEY);
+}
+
 export function startQuiz(room: Room, now: number): Updates {
-  const quiz = newQuiz(room.quizPack ?? 'main', activeIds(room, now), { now, speed: room.speed ?? 1 });
+  const played = typeof localStorage === 'undefined' ? [] : loadPlayed();
+  const quiz = newQuiz(room.quizPack ?? 'main', activeIds(room, now), { now, speed: room.speed ?? 1 }, played);
   return clean({
     mode: 'quiz',
     quiz,

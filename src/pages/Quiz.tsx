@@ -4,7 +4,7 @@ import { ref, set } from 'firebase/database';
 import { db, errorText, serverNow } from '../firebase';
 import { useNow } from '../hooks';
 import { vipId } from '../game';
-import { betCap, currentQuestion, isUsed, normalizeQuiz, quizPack, quizStandings, type QuizAct, type QuizState } from '../quiz';
+import { betCap, board, cellValue, currentQuestion, finalOf, isUsed, normalizeQuiz, quizPack, quizStandings, topicById, type QuizAct, type QuizState } from '../quiz';
 import { Avatar, Timer } from '../components';
 import { sfx } from '../sound';
 import type { Room } from '../types';
@@ -29,7 +29,10 @@ export function QuizTv({ room, onEnd, onAgain, onPick }: { room: Room; onEnd: ()
   return (
     <div className="phase quiz-tv">
       <div className="quiz-top">
-        <span className="round-label">🧠 Викторина · {pack.title}</span>
+        <span className="round-label">
+          🧠 {pack.title}
+          {q.boards.length > 1 && q.stage !== 'bet' && q.stage !== 'final' && q.stage !== 'finalReveal' && ` · Раунд ${q.round + 1} из ${q.boards.length}`}
+        </span>
         <span className="spacer" />
         <button className="btn ghost small" onClick={() => confirm('Закончить игру и показать итоги?') && onEnd()}>
           Закончить
@@ -37,6 +40,7 @@ export function QuizTv({ room, onEnd, onAgain, onPick }: { room: Room; onEnd: ()
       </div>
       {q.stage === 'pick' && <TvBoard room={room} q={q} onPick={onPick} />}
       {(q.stage === 'question' || q.stage === 'reveal' || q.stage === 'final' || q.stage === 'finalReveal') && <TvQuestion room={room} q={q} />}
+      {q.stage === 'roundEnd' && <TvRoundEnd q={q} />}
       {q.stage === 'bet' && <TvBets room={room} q={q} />}
       <TvScores room={room} q={q} />
     </div>
@@ -52,23 +56,26 @@ function TvBoard({ room, q, onPick }: { room: Room; q: QuizState; onPick: (t: nu
         <Avatar player={chooser} /> Выбирает <b>{chooser?.name}</b>
         <Timer deadline={q.deadline} />
       </div>
-      <div className="quiz-board" style={{ gridTemplateColumns: `repeat(${pack.topics.length}, 1fr)` }}>
-        {pack.topics.map((t, ti) => (
-          <div key={ti} className="quiz-col">
-            <div className="quiz-topic">
-              <span className="quiz-topic-emoji">{t.emoji}</span>
-              {t.title}
+      <div className="quiz-board" style={{ gridTemplateColumns: `repeat(${board(q).length}, 1fr)` }}>
+        {board(q).map((col, ti) => {
+          const t = topicById(pack, col.tid);
+          return (
+            <div key={ti} className="quiz-col">
+              <div className="quiz-topic">
+                <span className="quiz-topic-emoji">{t?.emoji}</span>
+                {t?.title}
+              </div>
+              {col.qids.map((_, qi) => {
+                const used = isUsed(q, ti, qi);
+                return (
+                  <button key={qi} className={`quiz-cell${used ? ' used' : ''}`} disabled={used} onClick={() => onPick(ti, qi)}>
+                    {used ? '' : cellValue(q, qi)}
+                  </button>
+                );
+              })}
             </div>
-            {t.questions.map((qq, qi) => {
-              const used = isUsed(q, ti, qi);
-              return (
-                <button key={qi} className={`quiz-cell${used ? ' used' : ''}`} disabled={used} onClick={() => onPick(ti, qi)}>
-                  {used ? '' : qq.value}
-                </button>
-              );
-            })}
-          </div>
-        ))}
+          );
+        })}
       </div>
     </>
   );
@@ -80,7 +87,8 @@ function TvQuestion({ room, q }: { room: Room; q: QuizState }) {
   if (!question || !q.cell) return null;
   const final = q.cell.t < 0;
   const reveal = q.stage === 'reveal' || q.stage === 'finalReveal';
-  const topic = final ? { emoji: pack.final.emoji, title: pack.final.topic } : pack.topics[q.cell.t];
+  const f = finalOf(q);
+  const topic = (final ? { emoji: f.emoji, title: f.topic } : topicById(pack, board(q)[q.cell.t]?.tid ?? '')) ?? { emoji: '', title: '' };
   const answered = Object.keys(q.answers);
   const fastest = q.result?.fastest;
   return (
@@ -137,13 +145,37 @@ function TvQuestion({ room, q }: { room: Room; q: QuizState }) {
   );
 }
 
-function TvBets({ room, q }: { room: Room; q: QuizState }) {
+function TvRoundEnd({ q }: { q: QuizState }) {
   const pack = quizPack(q);
+  const next = q.boards[q.round + 1] ?? [];
+  return (
+    <div className="quiz-question">
+      <div className="round-label">Раунд {q.round + 1} окончен</div>
+      <h1 className="quiz-q-text">Раунд {q.round + 2}: цены ×{q.round + 2}!</h1>
+      <p className="quiz-bet-hint">Новые темы:</p>
+      <div className="quiz-next-topics">
+        {next.map((c) => {
+          const t = topicById(pack, c.tid);
+          return (
+            <span key={c.tid} className="quiz-topic small">
+              {t?.emoji} {t?.title}
+            </span>
+          );
+        })}
+      </div>
+      <p className="muted">Первым выбирает тот, у кого меньше всех очков.</p>
+      <Timer deadline={q.deadline} big />
+    </div>
+  );
+}
+
+function TvBets({ room, q }: { room: Room; q: QuizState }) {
+  const fin = finalOf(q);
   return (
     <div className="quiz-question">
       <div className="round-label">Финал</div>
       <h1 className="quiz-q-text">
-        Тема: {pack.final.emoji} {pack.final.topic}
+        Тема: {fin.emoji} {fin.topic}
       </h1>
       <p className="quiz-bet-hint">Делайте ставки на телефонах! Угадал — ставка прибавится, ошибся — сгорит.</p>
       <Timer deadline={q.deadline} big />
@@ -263,6 +295,7 @@ export function QuizPhone({ room, code, uid }: { room: Room; code: string; uid: 
         <PhoneAnswer q={q} chosen={q.answers[uid]?.c ?? mine?.c} onAnswer={(c) => send({ type: 'answer', c, at: serverNow() })} />
       )}
       {(q.stage === 'reveal' || q.stage === 'finalReveal') && <PhoneResult room={room} q={q} uid={uid} />}
+      {q.stage === 'roundEnd' && <PhoneRoundEnd q={q} uid={uid} />}
       {q.stage === 'bet' && <PhoneBet q={q} uid={uid} placed={q.bets[uid] ?? mine?.bet} onBet={(bet) => send({ type: 'bet', bet })} />}
       {q.stage === 'over' && <PhoneEnd room={room} q={q} code={code} uid={uid} />}
       {error && <p className="error">{error}</p>}
@@ -285,15 +318,15 @@ function PhonePick({ room, q, uid, onPick }: { room: Room; q: QuizState; uid: st
     <>
       <h2>Твой выбор! 👆</h2>
       <div className="quiz-pick">
-        {pack.topics.map((t, ti) => (
+        {board(q).map((col, ti) => (
           <div key={ti} className="quiz-pick-row">
             <div className="quiz-pick-topic">
-              {t.emoji} {t.title}
+              {topicById(pack, col.tid)?.emoji} {topicById(pack, col.tid)?.title}
             </div>
             <div className="quiz-pick-cells">
-              {t.questions.map((qq, qi) => (
+              {col.qids.map((_, qi) => (
                 <button key={qi} className="quiz-cell small" disabled={isUsed(q, ti, qi)} onClick={() => onPick(ti, qi)}>
-                  {isUsed(q, ti, qi) ? '·' : qq.value}
+                  {isUsed(q, ti, qi) ? '·' : cellValue(q, qi)}
                 </button>
               ))}
             </div>
@@ -350,10 +383,21 @@ function PhoneResult({ room, q, uid }: { room: Room; q: QuizState; uid: string }
   );
 }
 
+function PhoneRoundEnd({ q, uid }: { q: QuizState; uid: string }) {
+  const place = quizStandings(q).findIndex((r) => r.uid === uid) + 1;
+  return (
+    <>
+      <h2>Раунд {q.round + 1} окончен!</h2>
+      <p className="big-number">{place} место</p>
+      <p className="muted">Счёт: {q.scores[uid] ?? 0}</p>
+      <p className="note">Дальше раунд {q.round + 2} — цены ×{q.round + 2}, новые темы.</p>
+    </>
+  );
+}
+
 function PhoneBet({ q, uid, placed, onBet }: { q: QuizState; uid: string; placed?: number; onBet: (bet: number) => void }) {
   const cap = betCap(q, uid);
   const [bet, setBet] = useState(Math.round(cap / 2 / 100) * 100);
-  const pack = quizPack(q);
   if (placed !== undefined)
     return (
       <>
@@ -365,7 +409,7 @@ function PhoneBet({ q, uid, placed, onBet }: { q: QuizState; uid: string; placed
     <>
       <h2>Финал!</h2>
       <p>
-        Тема: <b>{pack.final.emoji} {pack.final.topic}</b>
+        Тема: <b>{finalOf(q).emoji} {finalOf(q).topic}</b>
       </p>
       <p className="muted small-note">
         У тебя {q.scores[uid] ?? 0}. Можно поставить до {cap}. Угадаешь — прибавится, нет — сгорит.

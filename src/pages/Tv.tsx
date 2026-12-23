@@ -28,12 +28,15 @@ import {
   startSelected,
   endPoker,
   endQuiz,
+  loadPlayed,
+  savePlayed,
+  resetPlayed,
   quizPickOnTv,
   type Updates,
 } from '../game';
 import { PokerTv } from './Poker';
 import { QuizTv } from './Quiz';
-import { QUIZ_PACKS } from '../quizPacks';
+import { QUIZ_PACKS, packQuestionCount } from '../quizPacks';
 import { isMuted, setMuted, sfx, unlockAudio } from '../sound';
 import { isVoiceOn, setVoiceOn, watchVoiceClips } from '../voice';
 import { Avatar, Logo, PlayerChip, Timer, plural } from '../components';
@@ -104,6 +107,11 @@ export default function Tv({ code }: { code: string }) {
   }, [isHost]);
 
   useTvSounds(room);
+  // Сыгранные вопросы викторины запоминаем на этом устройстве.
+  const asked = room?.quiz?.asked;
+  useEffect(() => {
+    if (isHost && asked?.length) savePlayed(asked);
+  }, [isHost, asked]);
   // Записи голоса дилера грузим заранее, ещё в лобби.
   useEffect(() => (isHost ? watchVoiceClips() : undefined), [isHost]);
 
@@ -337,6 +345,7 @@ export function Lobby({
             ))}
           </div>
         )}
+        {mode === 'quiz' && <PlayedNote />}
         <button className="btn primary big" disabled={!canStart} onClick={onStart}>
           {canStart ? 'Все в сборе — поехали! 🚀' : `Нужно минимум ${min} ${plural(min, 'игрок', 'игрока', 'игроков')}`}
         </button>
@@ -587,5 +596,31 @@ function Confetti() {
         </span>
       ))}
     </div>
+  );
+}
+
+/** «Сыграно X из Y вопросов» и сброс истории. */
+function PlayedNote() {
+  const [, bump] = useState(0);
+  const main = QUIZ_PACKS[0];
+  const ids = new Set(main.topics.flatMap((t) => t.questions.map((q) => q.id)));
+  const played = loadPlayed().filter((id) => ids.has(id)).length;
+  const total = packQuestionCount(main);
+  return (
+    <p className="muted small-note played-note">
+      Основной пакет: сыграно {played} из {total} вопросов — новые партии собираются из несыгранных.
+      {played > 0 && (
+        <button
+          className="btn ghost small"
+          onClick={() => {
+            if (!confirm('Забыть, какие вопросы уже были?')) return;
+            resetPlayed();
+            bump((n) => n + 1);
+          }}
+        >
+          Начать заново
+        </button>
+      )}
+    </p>
   );
 }

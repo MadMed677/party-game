@@ -68,9 +68,16 @@ let bets = 0;
 let tvPick = false;
 let silentQuestion = 0;
 const start = Date.now();
-while (Date.now() - start < 240_000) {
+const LIMIT = Number(process.env.LIMIT ?? 240) * 1000;
+let roundEnd = false;
+while (Date.now() - start < LIMIT) {
   if (await tv.getByText('Викторина окончена').count()) break;
   if (await tv.locator('.quiz-board').count()) await shot('board', tv, 'quiz-tv-board');
+  if (await tv.locator('.quiz-next-topics').count()) {
+    roundEnd = true;
+    await shot('roundEnd', tv, 'quiz-tv-round-end');
+    await shot('roundEndPhone', phones[0], 'quiz-phone-round-end');
+  }
   if (await tv.locator('.quiz-fact').count()) await shot('reveal', tv, 'quiz-tv-reveal');
   if (await tv.locator('.quiz-options').count()) await shot('question', tv, 'quiz-tv-question');
   // Один раз выбор делает сам ТВ (клик по табло).
@@ -119,7 +126,7 @@ await phones[1].screenshot({ path: `${SHOTS}/quiz-phone-end.png` });
 await phones[0].getByRole('button', { name: /В лобби/ }).click();
 const backToLobby = await tv.locator('.lobby').waitFor({ timeout: 10000 }).then(() => true, () => false);
 
-console.log('Конец игры на ТВ:', !!ended);
+console.log('Конец игры на ТВ:', !!ended, 'итоги раунда:', roundEnd);
 console.log('Телефон показал итог:', phoneEnd);
 console.log('Вернулись в лобби:', backToLobby);
 console.log('Ошибки в консоли:', errors.length ? errors : 'нет');

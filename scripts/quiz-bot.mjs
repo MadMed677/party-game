@@ -22,7 +22,7 @@ const NAMES = ['Клод', 'Ботаник Боб', 'Тётя Эрудит', 'Б
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (who, msg) => console.log(`${new Date().toLocaleTimeString('ru-RU')} ${who}: ${msg}`);
 
-const ALL = QUIZ_PACKS.flatMap((p) => [...p.topics.flatMap((t) => t.questions), p.final.question]);
+const ALL = QUIZ_PACKS.flatMap((p) => [...p.topics.flatMap((t) => t.questions), ...p.finals.map((f) => ({ ...f.question, answer: 0 }))]);
 const rightOption = (text) => {
   const q = ALL.find((x) => x.q === text.trim());
   return q ? q.options[q.answer] : null;
