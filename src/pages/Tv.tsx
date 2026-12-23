@@ -82,6 +82,17 @@ export default function Tv({ code }: { code: string }) {
     }
   }
 
+  // Нажатия на самом ТВ пишем сразу, не дожидаясь очередного тика ведущего (иначе клик мог потеряться).
+  async function act(updates: Updates | null) {
+    if (!updates) return;
+    try {
+      await update(ref(db, `rooms/${code}`), updates);
+      setError('');
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
   useEffect(() => {
     if (!isHost) return;
     const id = setInterval(() => {
@@ -116,7 +127,7 @@ export default function Tv({ code }: { code: string }) {
   return (
     <div className="screen tv" onClick={unlockAudio}>
       {s.phase === 'lobby' && (
-        <Lobby room={room} code={code} onStart={() => apply(startSelected(room, serverNow()))} onMode={(mode) => apply({ mode })} onPack={(quizPack) => apply({ quizPack })} />
+        <Lobby room={room} code={code} onStart={() => apply(startSelected(room, serverNow()))} onMode={(mode) => act({ mode })} onPack={(quizPack) => act({ quizPack })} />
       )}
       {s.phase === 'poker' && <PokerTv room={room} onEnd={() => apply(endPoker(room))} onAgain={() => apply(resetToLobby(room))} />}
       {s.phase === 'quiz' && (
@@ -124,7 +135,7 @@ export default function Tv({ code }: { code: string }) {
           room={room}
           onEnd={() => apply(endQuiz(room))}
           onAgain={() => apply(resetToLobby(room))}
-          onPick={(t, i) => apply(quizPickOnTv(room, t, i, serverNow()))}
+          onPick={(t, i) => act(quizPickOnTv(room, t, i, serverNow()))}
         />
       )}
       {s.phase === 'answer' && <AnswerPhase room={room} />}
