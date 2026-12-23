@@ -19,6 +19,8 @@ import {
   minPlayers,
 } from '../game';
 import { PokerPhone } from './Poker';
+import { QuizPhone } from './Quiz';
+import { QUIZ_PACKS } from '../quizPacks';
 import { AVATARS, Avatar, Logo, PlayerChip, Timer, plural } from '../components';
 import { go } from '../App';
 import { stableOrder } from './Tv';
@@ -41,7 +43,7 @@ export default function Player({ code }: { code: string }) {
   }, [joined, code, uid]);
 
   // Телефон вибрирует при смене фазы — можно не смотреть в экран.
-  const phaseKey = room ? `${room.state.phase}:${room.state.round}:${room.state.duel}` : '';
+  const phaseKey = room ? `${room.state.phase}:${room.state.round}:${room.state.duel}:${room.quiz?.stage ?? ''}:${room.quiz?.seq ?? ''}` : '';
   const prevKey = useRef(phaseKey);
   useEffect(() => {
     if (prevKey.current && phaseKey !== prevKey.current && joined) navigator.vibrate?.(80);
@@ -61,7 +63,7 @@ export default function Player({ code }: { code: string }) {
         <Avatar player={me} />
         <span className="phone-name">{me.name}</span>
         <span className="spacer" />
-        {s.phase !== 'lobby' && s.phase !== 'poker' && <span className="phone-score">{score} оч.</span>}
+        {s.phase !== 'lobby' && s.phase !== 'poker' && <span className="phone-score">{s.phase === 'quiz' ? (room.quiz?.scores?.[uid] ?? 0) : score} оч.</span>}
         {s.deadline > 0 && (s.phase !== 'poker' || room.poker?.toAct === uid) && <Timer deadline={s.deadline} />}
       </header>
       <main className="phone-main">
@@ -72,6 +74,7 @@ export default function Player({ code }: { code: string }) {
         {s.phase === 'reveal' && <PhoneReveal room={room} uid={uid} />}
         {(s.phase === 'scores' || s.phase === 'end') && <PhoneScores room={room} code={code} uid={uid} />}
         {s.phase === 'poker' && <PokerPhone room={room} code={code} uid={uid} />}
+        {s.phase === 'quiz' && <QuizPhone key={s.game} room={room} code={code} uid={uid} />}
       </main>
     </div>
   );
@@ -129,7 +132,8 @@ export function JoinForm({ room, code, uid }: { room: Room; code: string; uid: s
         <Logo small />
         <p className="muted">Комната {code}</p>
         {room.state.phase === 'poker' && <p className="note">Идёт покер — пока открыты ребаи, сядешь за стол со следующей раздачи.</p>}
-        {room.state.phase !== 'lobby' && room.state.phase !== 'poker' && <p className="note">Игра уже идёт — ты сможешь голосовать, а задания получишь со следующего раунда.</p>}
+        {room.state.phase === 'quiz' && <p className="note">Идёт викторина — подключишься сразу, с нуля очков.</p>}
+        {room.state.phase !== 'lobby' && room.state.phase !== 'poker' && room.state.phase !== 'quiz' && <p className="note">Игра уже идёт — ты сможешь голосовать, а задания получишь со следующего раунда.</p>}
         <label className="field">
           <span>Как тебя зовут?</span>
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={16} placeholder="Имя" autoFocus />
@@ -168,9 +172,10 @@ function PhoneLobby({ room, code, uid }: { room: Room; code: string; uid: string
   const [error, setError] = useState('');
   const mode = modeOf(room);
   const min = minPlayers(room);
-  async function control(action: 'start' | 'mode', m: GameMode = mode) {
+  const pack = room.quizPack ?? 'main';
+  async function control(action: 'start' | 'mode', m: GameMode = mode, p: string = pack) {
     try {
-      await set(ref(db, `rooms/${code}/control`), { action, by: uid, mode: m });
+      await set(ref(db, `rooms/${code}/control`), { action, by: uid, mode: m, ...(m === 'quiz' ? { pack: p } : {}) });
     } catch (e) {
       setError(errorText(e));
     }
@@ -196,6 +201,15 @@ function PhoneLobby({ room, code, uid }: { room: Room; code: string; uid: string
               </button>
             ))}
           </div>
+          {mode === 'quiz' && (
+            <div className="pack-picker phone">
+              {QUIZ_PACKS.map((p) => (
+                <button key={p.id} className={`pack-option${p.id === pack ? ' selected' : ''}`} onClick={() => control('mode', 'quiz', p.id)}>
+                  <b>{p.title}</b>
+                </button>
+              ))}
+            </div>
+          )}
           <button className="btn primary big" disabled={online.length < min} onClick={() => control('start')}>
             {online.length < min ? `Нужно минимум ${min} ${plural(min, 'игрок', 'игрока', 'игроков')}` : 'Все в сборе — поехали! 🚀'}
           </button>
@@ -203,6 +217,7 @@ function PhoneLobby({ room, code, uid }: { room: Room; code: string; uid: string
       ) : (
         <p className="note">
           Играем в {current.emoji} {current.title}
+          {mode === 'quiz' && ` · ${QUIZ_PACKS.find((p) => p.id === pack)?.title ?? ''}`}
         </p>
       )}
       {error && <p className="error">{error}</p>}

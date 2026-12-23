@@ -5,6 +5,7 @@ import './fonts';
 import './styles.css';
 import './themes.css';
 import './poker.css';
+import './quiz.css';
 
 // Тема оформления: ?theme=neon в адресе (запоминается в браузере).
 const THEMES = ['neon', 'brutal', 'postcard', 'aurora', 'mono'];

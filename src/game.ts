@@ -1,6 +1,7 @@
 // Логика ведущего. Её выполняет только вкладка ТВ: функции получают текущее состояние комнаты
 // и возвращают изменения для одного атомарного update() в Realtime Database.
 import { POKER_MIN_PLAYERS, finishPoker, newPoker, normalizePoker, pokerTick } from './poker';
+import { QUIZ_MIN_PLAYERS, finishQuiz, newQuiz, normalizeQuiz, pickCell, quizSkip, quizTick } from './quiz';
 import { AUTO_ANSWERS, CUSTOM_PROMPTS, FINAL_PROMPTS, PROMPTS } from './prompts';
 import type { DuelResult, FinalResult, GameMode, GameState, Prompt, Room, RoundData } from './types';
 
@@ -176,6 +177,8 @@ export function resetToLobby(room: Room): Updates {
     scores: null,
     poker: null,
     pokerAct: null,
+    quiz: null,
+    quizAct: null,
     control: null,
     state: { ...initialState(), game: (room.state.game ?? 1) + 1 },
   };
@@ -343,9 +346,13 @@ export function nextStep(room: Room, now: number): Updates | null {
 
   switch (state.phase) {
     case 'lobby': {
-      if (control?.action === 'mode') return { mode: control.mode === 'poker' ? 'poker' : 'quip', control: null };
+      if (control?.action === 'mode') {
+        const mode = MODES.some((m) => m.id === control.mode) ? control.mode! : 'quip';
+        return { mode, ...(control.pack ? { quizPack: control.pack } : {}), control: null };
+      }
       if (control?.action === 'start') {
         if (control.mode) room = { ...room, mode: control.mode };
+        if (control.pack) room = { ...room, quizPack: control.pack };
         if (activeIds(room, now).length >= minPlayers(room)) return startSelected(room, now);
         return { control: null };
       }
@@ -361,6 +368,11 @@ export function nextStep(room: Room, now: number): Updates | null {
       if (control?.action === 'again' && room.poker?.over) return resetToLobby(room);
       if (control) return { control: null };
       return pokerStep(room, now);
+    }
+    case 'quiz': {
+      if (control?.action === 'again' && room.quiz?.stage === 'over') return resetToLobby(room);
+      if (control) return { control: null };
+      return quizStep(room, now);
     }
   }
 
@@ -408,6 +420,10 @@ export function nextStep(room: Room, now: number): Updates | null {
 export function skipPhase(room: Room, now: number): Updates | null {
   if (room.state.deadline <= 0) return null;
   if (room.state.phase === 'poker' && room.poker) return pokerStep({ ...room, poker: { ...room.poker, deadline: now } }, now);
+  if (room.state.phase === 'quiz') {
+    const q = normalizeQuiz(room.quiz);
+    return q ? quizUpdates(room, quizSkip(q, quizCtx(room, now)).state) : null;
+  }
   return nextStep({ ...room, state: { ...room.state, deadline: now } }, now);
 }
 
@@ -449,13 +465,17 @@ export function randomCode(): string {
 export const MODES: { id: GameMode; title: string; emoji: string; min: number; about: string }[] = [
   { id: 'quip', title: 'Мордой в оливье', emoji: '🥗', min: MIN_PLAYERS, about: 'Смешные ответы и голосование' },
   { id: 'poker', title: 'Покер', emoji: '🃏', min: POKER_MIN_PLAYERS, about: 'Техасский холдем на фишки' },
+  { id: 'quiz', title: 'Викторина', emoji: '🧠', min: QUIZ_MIN_PLAYERS, about: 'Табло тем и стоимостей' },
 ];
 
 export const modeOf = (room: Room): GameMode => room.mode ?? 'quip';
 export const minPlayers = (room: Room) => MODES.find((m) => m.id === modeOf(room))!.min;
 
 export function startSelected(room: Room, now: number): Updates {
-  return modeOf(room) === 'poker' ? startPoker(room, now) : startGame(room, now);
+  const mode = modeOf(room);
+  if (mode === 'poker') return startPoker(room, now);
+  if (mode === 'quiz') return startQuiz(room, now);
+  return startGame(room, now);
 }
 
 export function startPoker(room: Room, now: number): Updates {
@@ -500,6 +520,55 @@ export function endPoker(room: Room): Updates | null {
   const p = normalizePoker(room.poker);
   if (!p) return null;
   return { poker: clean(finishPoker(p)), 'state/deadline': 0, pokerAct: null };
+}
+
+// ——— Викторина ———
+
+export function startQuiz(room: Room, now: number): Updates {
+  const quiz = newQuiz(room.quizPack ?? 'main', activeIds(room, now), { now, speed: room.speed ?? 1 });
+  return clean({
+    mode: 'quiz',
+    quiz,
+    quizAct: null,
+    control: null,
+    rounds: null,
+    scores: null,
+    state: { ...room.state, phase: 'quiz', round: 0, rk: '', pid: '', duel: 0, deadline: quiz.deadline },
+  });
+}
+
+function quizCtx(room: Room, now: number) {
+  return { now, speed: room.speed ?? 1, players: playerIds(room), online: onlineIds(room), acts: room.quizAct ?? {} };
+}
+
+function quizUpdates(room: Room, state: ReturnType<typeof normalizeQuiz>, clear: string[] = []): Updates | null {
+  const u: Updates = {};
+  if (state) {
+    u.quiz = clean(state);
+    if (state.deadline !== room.state.deadline) u['state/deadline'] = state.deadline;
+  }
+  for (const uid of clear) u[`quizAct/${uid}`] = null;
+  return Object.keys(u).length ? u : null;
+}
+
+export function quizStep(room: Room, now: number): Updates | null {
+  const q = normalizeQuiz(room.quiz);
+  if (!q) return { state: initialState() };
+  const res = quizTick(q, quizCtx(room, now));
+  return quizUpdates(room, res.state, res.clear);
+}
+
+/** Клик по клетке табло на самом ТВ — за того, кто выбирает. */
+export function quizPickOnTv(room: Room, t: number, i: number, now: number): Updates | null {
+  const q = normalizeQuiz(room.quiz);
+  if (!q) return null;
+  const next = pickCell(q, t, i, { now, speed: room.speed ?? 1 });
+  return next === q ? null : quizUpdates(room, next);
+}
+
+export function endQuiz(room: Room): Updates | null {
+  const q = normalizeQuiz(room.quiz);
+  return q ? quizUpdates(room, finishQuiz(q)) : null;
 }
 
 /** Firebase не принимает undefined — убираем. */

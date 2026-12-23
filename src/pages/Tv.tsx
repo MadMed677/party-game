@@ -27,9 +27,13 @@ import {
   minPlayers,
   startSelected,
   endPoker,
+  endQuiz,
+  quizPickOnTv,
   type Updates,
 } from '../game';
 import { PokerTv } from './Poker';
+import { QuizTv } from './Quiz';
+import { QUIZ_PACKS } from '../quizPacks';
 import { isMuted, setMuted, sfx, unlockAudio } from '../sound';
 import { isVoiceOn, setVoiceOn, watchVoiceClips } from '../voice';
 import { Avatar, Logo, PlayerChip, Timer, plural } from '../components';
@@ -112,9 +116,17 @@ export default function Tv({ code }: { code: string }) {
   return (
     <div className="screen tv" onClick={unlockAudio}>
       {s.phase === 'lobby' && (
-        <Lobby room={room} code={code} onStart={() => apply(startSelected(room, serverNow()))} onMode={(mode) => apply({ mode })} />
+        <Lobby room={room} code={code} onStart={() => apply(startSelected(room, serverNow()))} onMode={(mode) => apply({ mode })} onPack={(quizPack) => apply({ quizPack })} />
       )}
       {s.phase === 'poker' && <PokerTv room={room} onEnd={() => apply(endPoker(room))} onAgain={() => apply(resetToLobby(room))} />}
+      {s.phase === 'quiz' && (
+        <QuizTv
+          room={room}
+          onEnd={() => apply(endQuiz(room))}
+          onAgain={() => apply(resetToLobby(room))}
+          onPick={(t, i) => apply(quizPickOnTv(room, t, i, serverNow()))}
+        />
+      )}
       {s.phase === 'answer' && <AnswerPhase room={room} />}
       {(s.phase === 'vote' || s.phase === 'reveal') && !isFinal(s) && (
         <DuelView key={s.rk + s.pid} room={room} reveal={s.phase === 'reveal'} />
@@ -228,7 +240,19 @@ export function TvFooter({ room, code, onSkip }: { room: Room; code: string; onS
 
 // ——— Лобби ———
 
-export function Lobby({ room, code, onStart, onMode }: { room: Room; code: string; onStart: () => void; onMode?: (m: GameMode) => void }) {
+export function Lobby({
+  room,
+  code,
+  onStart,
+  onMode,
+  onPack,
+}: {
+  room: Room;
+  code: string;
+  onStart: () => void;
+  onMode?: (m: GameMode) => void;
+  onPack?: (id: string) => void;
+}) {
   const [qr, setQr] = useState('');
   const url = joinUrl(code);
   useEffect(() => {
@@ -292,6 +316,16 @@ export function Lobby({ room, code, onStart, onMode }: { room: Room; code: strin
             </button>
           ))}
         </div>
+        {mode === 'quiz' && (
+          <div className="pack-picker">
+            {QUIZ_PACKS.map((p) => (
+              <button key={p.id} className={`pack-option${p.id === (room.quizPack ?? 'main') ? ' selected' : ''}`} onClick={() => onPack?.(p.id)}>
+                <b>{p.title}</b>
+                <small>{p.about}</small>
+              </button>
+            ))}
+          </div>
+        )}
         <button className="btn primary big" disabled={!canStart} onClick={onStart}>
           {canStart ? 'Все в сборе — поехали! 🚀' : `Нужно минимум ${min} ${plural(min, 'игрок', 'игрока', 'игроков')}`}
         </button>

@@ -1,9 +1,10 @@
 import type { PokerAct, PokerState } from './poker';
+import type { QuizAct, QuizState } from './quiz';
 
-export type Phase = 'lobby' | 'answer' | 'vote' | 'reveal' | 'scores' | 'end' | 'poker';
+export type Phase = 'lobby' | 'answer' | 'vote' | 'reveal' | 'scores' | 'end' | 'poker' | 'quiz';
 
 /** Какая игра выбрана в лобби. */
-export type GameMode = 'quip' | 'poker';
+export type GameMode = 'quip' | 'poker' | 'quiz';
 
 /** Состояние игры. Пишет только ТВ (ведущий). */
 export interface GameState {
@@ -84,13 +85,19 @@ export interface Room {
   scores?: Record<string, number>;
   rounds?: Record<string, RoundData>;
   /** Просьбы игроков к ведущему (кнопки «Поехали» и «Ещё партию» на телефоне VIP). */
-  control?: { action: 'start' | 'again' | 'mode'; by: string; mode?: GameMode };
+  control?: { action: 'start' | 'again' | 'mode'; by: string; mode?: GameMode; pack?: string };
   /** Выбранная игра (по умолчанию — «Мордой в оливье»). */
   mode?: GameMode;
   /** Покер: всё состояние стола. Пишет только ТВ. */
   poker?: PokerState;
   /** Покер: ходы игроков, pokerAct[uid]. Ведущий применяет и стирает. */
   pokerAct?: Record<string, PokerAct>;
+  /** Викторина: состояние табло. Пишет только ТВ. */
+  quiz?: QuizState;
+  /** Викторина: ходы игроков, quizAct[uid]. */
+  quizAct?: Record<string, QuizAct>;
+  /** Выбранный пакет вопросов викторины. */
+  quizPack?: string;
   /** Индексы уже сыгранных заданий, чтобы не повторяться. */
   used?: Record<string, boolean>;
 }

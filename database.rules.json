@@ -31,7 +31,7 @@
         },
         "control": {
           ".write": "auth != null && data.parent().child('players').child(auth.uid).exists()",
-          ".validate": "newData.child('by').val() == auth.uid && (newData.child('action').val() == 'start' || newData.child('action').val() == 'again' || newData.child('action').val() == 'mode') && (!newData.child('mode').exists() || newData.child('mode').val() == 'quip' || newData.child('mode').val() == 'poker')"
+          ".validate": "newData.child('by').val() == auth.uid && (newData.child('action').val() == 'start' || newData.child('action').val() == 'again' || newData.child('action').val() == 'mode') && (!newData.child('mode').exists() || newData.child('mode').val() == 'quip' || newData.child('mode').val() == 'poker' || newData.child('mode').val() == 'quiz') && (!newData.child('pack').exists() || (newData.child('pack').isString() && newData.child('pack').val().length <= 20))"
         },
         "rounds": {
           "$rk": {
@@ -54,6 +54,22 @@
                 }
               }
             }
+          }
+        },
+        "quizAct": {
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid && root.child('rooms').child($code).child('players').child(auth.uid).exists() && root.child('rooms').child($code).child('state/phase').val() == 'quiz'",
+            ".validate": "newData.hasChildren(['type', 'seq']) && newData.child('seq').isNumber()",
+            "type": {
+              ".validate": "newData.isString() && newData.val().matches(/^(pick|answer|bet)$/)"
+            },
+            "seq": { ".validate": "newData.isNumber()" },
+            "t": { ".validate": "newData.isNumber()" },
+            "q": { ".validate": "newData.isNumber()" },
+            "c": { ".validate": "newData.isNumber()" },
+            "bet": { ".validate": "newData.isNumber()" },
+            "at": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
           }
         },
         "pokerAct": {
