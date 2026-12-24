@@ -2,6 +2,7 @@
 import { makeTopic, type QuizPack } from './quizTypes.ts';
 import { ANIMAL_SEX, DARWIN, MOVIES, NEW_YEAR, POOP, WILD } from './quizBankA.ts';
 import { BODY, BOOZE, FINALS, FOOD, LAWS, SONGS, TALES } from './quizBankB.ts';
+import { COUNTRIES, MEMES, PATENTS, PATIENTS, PRICES, TOILETS, TRUTH, USSR } from './quizBankC.ts';
 
 export type { QuizPack, QuizQuestion, QuizTopic } from './quizTypes.ts';
 
@@ -12,7 +13,10 @@ const MAIN: QuizPack = {
   rounds: 2,
   topicsPerRound: 5,
   perTopic: 5,
-  topics: [POOP, WILD, MOVIES, DARWIN, ANIMAL_SEX, NEW_YEAR, BODY, LAWS, SONGS, TALES, FOOD, BOOZE],
+  topics: [
+    POOP, WILD, MOVIES, DARWIN, ANIMAL_SEX, NEW_YEAR, BODY, LAWS, SONGS, TALES, FOOD, BOOZE,
+    PATENTS, PATIENTS, MEMES, PRICES, TRUTH, TOILETS, USSR, COUNTRIES,
+  ],
   finals: FINALS,
 };
 
