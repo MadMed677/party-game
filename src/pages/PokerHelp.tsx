@@ -37,10 +37,10 @@ const TERMS: [string, string][] = [
   ['Ребай', 'Проиграл все фишки — возьми ещё 1000. Можно только первые 24 минуты, потом играем до последнего.'],
 ];
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+function Modal({ title, onClose, children, tall }: { title: string; onClose: () => void; children: React.ReactNode; tall?: boolean }) {
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+      <div className={`modal-sheet${tall ? ' tall' : ''}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
         <div className="modal-head">
           <h2>{title}</h2>
           <button className="btn ghost small" onClick={onClose} aria-label="Закрыть">
@@ -74,7 +74,7 @@ export function TermsModal({ onClose }: { onClose: () => void }) {
 
 export function CombosModal({ onClose, mine }: { onClose: () => void; mine?: string }) {
   return (
-    <Modal title="🃏 Комбинации" onClose={onClose}>
+    <Modal title="🃏 Комбинации" onClose={onClose} tall>
       <p className="muted combos-note">Сверху — сильнее. Берутся лучшие 5 из 7 карт. Равные комбинации — решают карты постарше.</p>
       <ol className="combos">
         {COMBOS.map((c, i) => (
