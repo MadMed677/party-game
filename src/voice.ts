@@ -178,6 +178,9 @@ export const setVoiceOn = (on: boolean) => localStorage.setItem(VOICE_KEY, on ? 
 let audio: HTMLAudioElement | null = null;
 let busyUntil = 0;
 
+/** Дилер сейчас говорит — музыку стоит приглушить. */
+export const voiceBusy = () => Date.now() < busyUntil;
+
 function stop() {
   audio?.pause();
   audio = null;

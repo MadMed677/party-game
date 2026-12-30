@@ -137,3 +137,8 @@ rooms/{код}
     results/{pid} { votesA, votesB, pointsA, pointsB, bonus?, jinx? }
     final { votes, points }
 ```
+
+## Фоновая музыка
+
+Играет только на ТВ, кнопка 🎵 в нижней панели выключает её. В лобби — новогодняя, в каждой игре — свой плейлист (`src/music.ts`); во время игры тише, под голос дилера — ещё тише.
+Треки — Kevin MacLeod (incompetech.com), лицензия CC BY 4.0, лежат в `public/music/` (список — `public/music/CREDITS.txt`). Чтобы заменить, положите туда mp3 и поправьте `PLAYLISTS`.

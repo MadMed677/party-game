@@ -38,6 +38,7 @@ import { PokerTv } from './Poker';
 import { QuizTv } from './Quiz';
 import { QUIZ_PACKS, packQuestionCount } from '../quizPacks';
 import { isMuted, setMuted, sfx, unlockAudio } from '../sound';
+import { isMusicOn, setMusicMood, setMusicOn } from '../music';
 import { isVoiceOn, setVoiceOn, watchVoiceClips } from '../voice';
 import { Avatar, Logo, PlayerChip, Timer, plural } from '../components';
 import { go } from '../App';
@@ -107,6 +108,7 @@ export default function Tv({ code }: { code: string }) {
   }, [isHost]);
 
   useTvSounds(room);
+  useTvMusic(room);
   // Сыгранные вопросы викторины запоминаем на этом устройстве.
   const asked = room?.quiz?.asked;
   useEffect(() => {
@@ -173,6 +175,14 @@ function ErrorScreen({ text }: { text: string }) {
   );
 }
 
+/** Фоновая музыка: в лобби — новогодняя, в играх — своя для каждой. */
+function useTvMusic(room: Room | null | undefined) {
+  const phase = room?.state?.phase;
+  const mood = !phase ? 'off' : phase === 'lobby' ? 'lobby' : phase === 'poker' ? 'poker' : phase === 'quiz' ? 'quiz' : 'quip';
+  useEffect(() => setMusicMood(mood), [mood]);
+  useEffect(() => () => setMusicMood('off'), []);
+}
+
 function useTvSounds(room: Room | null | undefined) {
   const s = room?.state;
   const key = s ? `${s.phase}:${s.round}:${s.duel}` : '';
@@ -209,6 +219,7 @@ function useTvSounds(room: Room | null | undefined) {
 
 export function TvFooter({ room, code, onSkip }: { room: Room; code: string; onSkip: () => void }) {
   const [muted, setM] = useState(isMuted());
+  const [music, setMusic] = useState(isMusicOn());
   const [voice, setVoice] = useState(isVoiceOn());
   return (
     <footer className="tv-footer">
@@ -216,6 +227,11 @@ export function TvFooter({ room, code, onSkip }: { room: Room; code: string; onS
       {room.state.phase !== 'lobby' && (
         <span className="muted">
           Комната <b>{code}</b>
+        </span>
+      )}
+      {room.state.phase === 'lobby' && music && (
+        <span className="muted small-note" title="Creative Commons Attribution 4.0">
+          Музыка: Kevin MacLeod (incompetech.com), CC BY 4.0
         </span>
       )}
       <span className="spacer" />
@@ -236,6 +252,16 @@ export function TvFooter({ room, code, onSkip }: { room: Room; code: string; onS
           {voice ? '🎙 Дилер' : '🎙 Дилер выкл.'}
         </button>
       )}
+      <button
+        className="btn ghost"
+        onClick={() => {
+          setMusicOn(!music);
+          setMusic(!music);
+        }}
+        title="Фоновая музыка"
+      >
+        {music ? '🎵' : '🎵 выкл.'}
+      </button>
       <button
         className="btn ghost"
         onClick={() => {
