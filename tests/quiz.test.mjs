@@ -150,3 +150,28 @@ test('новый игрок посреди игры получает 0 очко�
   assert.deepEqual(n.boards[0][0].qids, []);
   assert.equal(n.result, null);
 });
+
+test('один человек выбирает не больше двух раз подряд', () => {
+  let q = newQuiz('main', P, { now: 0, speed: 1 }, [], rnd0); // выбирает a
+  const choosers = [q.chooser];
+  let now = 0;
+  for (let i = 0; i < 6; i++) {
+    now += 100;
+    const c = freeCells(q)[0];
+    q = quizTick(q, ctx(now, { [q.chooser]: { type: 'pick', seq: q.seq, t: c.t, q: c.q } }), rnd0).state;
+    const right = currentQuestion(q).answer;
+    // a всегда отвечает первым и верно, c — верно, но позже, b ошибается.
+    q = quizTick(q, ctx(now + 1, { a: { type: 'answer', seq: q.seq, c: right, at: now }, c: { type: 'answer', seq: q.seq, c: right, at: now + 1 }, b: { type: 'answer', seq: q.seq, c: wrongIdx(q) } }), rnd0).state;
+    choosers.push(q.chooser);
+    now += 13_000;
+    q = (quizTick(q, ctx(now), rnd0).state ?? q);
+  }
+  assert.deepEqual(choosers, ['a', 'a', 'c', 'a', 'a', 'c', 'a']);
+  // Если верно ответил только «уставший» — право уходит следующему по кругу.
+  let r = newQuiz('main', P, { now: 0, speed: 1 }, [], rnd0);
+  r = { ...r, streak: 2 };
+  r = quizTick(r, ctx(1, { a: { type: 'pick', seq: 0, t: 0, q: 0 } }), rnd0).state;
+  r = quizTick(r, ctx(2, { a: { type: 'answer', seq: r.seq, c: currentQuestion(r).answer } }, ['a']), rnd0).state;
+  assert.equal(r.chooser, 'b');
+  assert.equal(r.streak, 1);
+});

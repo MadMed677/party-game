@@ -132,12 +132,18 @@ function TvQuestion({ room, q }: { room: Room; q: QuizState }) {
       {reveal && (
         <div className="quiz-fact pop">
           <p>💡 {question.fact}</p>
-          {fastest && !final && (
+          {!final && (
             <p className="muted">
-              ⚡ Быстрее всех — <b>{nameOf(room, fastest)}</b>, следующий вопрос выбирает он(а)
+              {fastest ? (
+                <>
+                  ⚡ Быстрее всех — <b>{nameOf(room, fastest)}</b>.{' '}
+                </>
+              ) : (
+                'Никто не угадал. '
+              )}
+              Следующий вопрос выбирает <b>{nameOf(room, q.chooser)}</b>
             </p>
           )}
-          {!fastest && !final && <p className="muted">Никто не угадал — выбирает снова {nameOf(room, q.chooser)}</p>}
         </div>
       )}
     </div>
@@ -375,9 +381,9 @@ function PhoneResult({ room, q, uid }: { room: Room; q: QuizState; uid: string }
         Правильно: <b>{question.options[question.answer]}</b>
       </p>
       <div className="quiz-fact quiz-phone-fact">💡 {question.fact}</div>
-      {q.result?.fastest === uid && q.stage === 'reveal' && <p className="note">⚡ Ты быстрее всех — выбираешь следующий вопрос!</p>}
+      {q.stage === 'reveal' && q.chooser === uid && <p className="note">👆 Следующий вопрос выбираешь ты!</p>}
       <p className="muted">Счёт: {q.scores[uid] ?? 0}</p>
-      {q.stage === 'reveal' && q.result?.fastest && q.result.fastest !== uid && <p className="muted small-note">Дальше выбирает {nameOf(room, q.result.fastest)}</p>}
+      {q.stage === 'reveal' && q.chooser !== uid && <p className="muted small-note">Дальше выбирает {nameOf(room, q.chooser)}</p>}
     </>
   );
 }

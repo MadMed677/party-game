@@ -60,6 +60,8 @@ export interface QuizState {
   /** id всех заданных вопросов партии — чтобы в следующий раз не повторяться. */
   asked: string[];
   chooser: string;
+  /** Сколько раз подряд выбирает текущий chooser. */
+  streak: number;
   /** Текущая клетка; t = -1 — финал. */
   cell: { t: number; q: number } | null;
   /** Порядок вариантов на экране: perm[i] — индекс в options. */
@@ -161,6 +163,7 @@ export function normalizeQuiz(raw: unknown): QuizState | null {
     used: q.used ?? {},
     asked: q.asked ?? [],
     chooser: q.chooser ?? '',
+    streak: q.streak ?? 1,
     cell: q.cell ?? null,
     perm: q.perm ?? [],
     askedAt: q.askedAt ?? 0,
@@ -214,6 +217,7 @@ export function newQuiz(packId: string, players: string[], _ctx: Clock, played: 
     used: {},
     asked: [],
     chooser: players[Math.floor(rnd() * players.length)] ?? '',
+    streak: 1,
     cell: null,
     perm: [],
     askedAt: 0,
@@ -292,9 +296,30 @@ function scoreQuestion(q: QuizState, ctx: Clock): QuizState {
     stage: final ? 'finalReveal' : 'reveal',
     scores,
     result: { deltas, fastest },
-    chooser: !final && fastest ? fastest : q.chooser,
+    ...(final ? {} : nextChooser(q, deltas)),
     deadline: secs(ctx, final ? QUIZ_TIMES.finalReveal : QUIZ_TIMES.reveal),
   };
+}
+
+/** Один человек выбирает не больше стольких вопросов подряд. */
+export const MAX_PICKS_IN_ROW = 2;
+
+/**
+ * Кто выбирает следующий вопрос: самый быстрый из ответивших верно,
+ * но если он выбирал уже MAX_PICKS_IN_ROW раз подряд — следующий по скорости, а если таких нет — следующий по кругу.
+ */
+function nextChooser(q: QuizState, deltas: Record<string, number>): { chooser: string; streak: number } {
+  const right = q.players.filter((uid) => (deltas[uid] ?? 0) > 0).sort((a, b) => q.answers[a].ms - q.answers[b].ms);
+  const tired = q.streak >= MAX_PICKS_IN_ROW;
+  let next = right.find((uid) => !(tired && uid === q.chooser));
+  if (!next) {
+    if (!tired) next = q.chooser;
+    else {
+      const i = q.players.indexOf(q.chooser);
+      next = q.players[(i + 1) % q.players.length] ?? q.chooser;
+    }
+  }
+  return { chooser: next, streak: next === q.chooser ? q.streak + 1 : 1 };
 }
 
 function startBets(q: QuizState, ctx: Clock): QuizState {
@@ -320,7 +345,7 @@ function startFinal(q: QuizState, ctx: Clock, rnd = Math.random): QuizState {
 /** Новый раунд: чистое табло, выбирает тот, у кого меньше всех очков. */
 function nextRound(q: QuizState): QuizState {
   const last = [...q.players].sort((a, b) => (q.scores[a] ?? 0) - (q.scores[b] ?? 0))[0] ?? q.chooser;
-  return { ...q, stage: 'pick', round: q.round + 1, used: {}, cell: null, result: null, chooser: last, deadline: 0 };
+  return { ...q, stage: 'pick', round: q.round + 1, used: {}, cell: null, result: null, chooser: last, streak: 1, deadline: 0 };
 }
 
 /** Есть ли ещё раунды после текущего. */
@@ -348,7 +373,7 @@ export function quizTick(input: QuizState, ctx: QuizContext, rnd = Math.random):
     const scores = { ...q.scores };
     for (const uid of fresh) scores[uid] ??= 0;
     q = { ...q, players: [...known, ...fresh], scores };
-    if (!q.players.includes(q.chooser)) q.chooser = q.players[0] ?? '';
+    if (!q.players.includes(q.chooser)) q = { ...q, chooser: q.players[0] ?? '', streak: 1 };
     changed = true;
   }
 
