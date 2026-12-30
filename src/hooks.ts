@@ -51,11 +51,23 @@ export function useWakeLock() {
   useEffect(() => {
     type Sentinel = { release: () => Promise<void>; released: boolean };
     const wl = (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<Sentinel> } }).wakeLock;
-    if (!wl) return;
     let lock: Sentinel | null = null;
     let alive = true;
+    // Запасной способ для телевизоров, где Wake Lock нет или он не срабатывает:
+    // крошечное беззвучное видео на повторе — пока «идёт видео», экран не гаснет.
+    const video = document.createElement('video');
+    video.src = `${import.meta.env.BASE_URL}keep-awake.${video.canPlayType('video/mp4; codecs="avc1.42E01E"') ? 'mp4' : 'webm'}`;
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.setAttribute('aria-hidden', 'true');
+    Object.assign(video.style, { position: 'fixed', width: '2px', height: '2px', left: '0', bottom: '0', opacity: '0.01', pointerEvents: 'none' });
+    document.body.appendChild(video);
     const grab = () => {
-      if (!alive || document.visibilityState !== 'visible' || (lock && !lock.released)) return;
+      if (!alive || document.visibilityState !== 'visible') return;
+      if (video.paused) video.play().catch(() => {});
+      if (!wl || (lock && !lock.released)) return;
       wl.request('screen').then(
         (l) => {
           if (alive) lock = l;
@@ -68,11 +80,16 @@ export function useWakeLock() {
     document.addEventListener('visibilitychange', grab);
     // Некоторые браузеры разрешают блокировку только после клика.
     window.addEventListener('pointerdown', grab);
+    // На телевизоре нажимают кнопки пульта, а не экран.
+    window.addEventListener('keydown', grab);
     return () => {
       alive = false;
       document.removeEventListener('visibilitychange', grab);
       window.removeEventListener('pointerdown', grab);
+      window.removeEventListener('keydown', grab);
       lock?.release().catch(() => {});
+      video.pause();
+      video.remove();
     };
   }, []);
 }

@@ -597,13 +597,3 @@
 .modal-sheet.tall .modal-head h2 {
   font-size: 1.4em;
 }
-
-.poker-side-msg {
-  font-weight: 800;
-  font-size: clamp(14px, 1.4vw, 24px);
-  color: #fff;
-  background: rgba(0, 0, 0, 0.35);
-  padding: 2px 14px;
-  border-radius: 999px;
-  margin-top: 4px;
-}

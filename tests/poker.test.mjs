@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bestHand,
-  buildPots,
   compareScores,
   newPoker,
   pokerTick,
@@ -43,18 +42,6 @@ test('сравнение рук и кикеры', () => {
   assert.equal(cmp('Ah Kh 2c 3d 7s 9c Jd', 'Ad Kd 2s 3h 7c 9d Jc'), 0); // одинаково — делёж
   assert.equal(cmp('9c 9d 9h 2s 2d 3c 4h', '8c 8d 8h As Ad Kc Kh'), 1); // 999-22 > 888-AA
   assert.equal(cmp('Ac 9c 7c 4c 2c', 'Kc Qc Jc 9c 8c'), 1); // флеш со старшим тузом
-});
-
-test('побочные банки', () => {
-  // A олл-ин 100, B и C по 300, D сбросил после 50.
-  const pots = buildPots({ A: 100, B: 300, C: 300, D: 50 }, ['A', 'B', 'C']);
-  assert.deepEqual(pots, [
-    { amount: 350, eligible: ['A', 'B', 'C'] },
-    { amount: 400, eligible: ['B', 'C'] },
-  ]);
-  // Сбросивший вложил больше всех оставшихся — излишек в последний банк.
-  const pots2 = buildPots({ A: 100, B: 200 }, ['A']);
-  assert.deepEqual(pots2, [{ amount: 300, eligible: ['A'] }]);
 });
 
 // ——— Полные раздачи ———
@@ -267,9 +254,9 @@ test('на вскрытии подписаны комбинации всех', (
   assert.equal(Object.keys(p.result.hands).length, 4);
 });
 
-test('побочный банк: олл-ин со стритом берёт основной, остальное — лучшему из оставшихся', () => {
+test('один общий банк: олл-ин со стритом забирает всё, даже если вложил меньше', () => {
   let p = firstHand();
-  // p1 — стрит, но вложил меньше; p2 — две пары; p3 — пара.
+  // p1 — стрит, но вложил меньше; p2 — две пары; p3 — пара; p4 сбросил.
   p.board = ['Js', '8s', '9s', '4h', 'Ac'];
   p.seats.p1.cards = ['Qd', 'Th'];
   p.seats.p2.cards = ['4d', 'Jd'];
@@ -278,13 +265,8 @@ test('побочный банк: олл-ин со стритом берёт ос
   p.seats.p1.total = 500;
   p.seats.p2.total = 1000;
   p.seats.p3.total = 1000;
-  Object.assign(p.seats.p4, { folded: true, total: 0 });
+  Object.assign(p.seats.p4, { folded: true, total: 100 });
   showdown(p, ctx(1));
-  const w = Object.fromEntries(p.result.wins.map((x) => [x.uid, x]));
-  assert.equal(w.p1.amount, 1500);
-  assert.equal(w.p1.side, false);
-  assert.equal(w.p1.hand, 'Стрит');
-  assert.equal(w.p2.amount, 1000);
-  assert.equal(w.p2.side, true);
-  assert.equal(p.result.wins[0].uid, 'p1');
+  assert.deepEqual(p.result.wins.map((w) => [w.uid, w.amount, w.hand]), [['p1', 2600, 'Стрит']]);
+  assert.equal(p.seats.p1.stack, 2600);
 });

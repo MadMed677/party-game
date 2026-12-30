@@ -156,18 +156,12 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
   const pot = p.result ? p.result.wins.reduce((s, w) => s + w.amount, 0) : potTotal(p);
 
   let message = '';
-  let sideMessage = '';
   if (p.waiting) message = rebuyLeft > 0 ? 'Ждём игроков: нужны хотя бы двое с фишками. Можно взять ребай!' : 'Ждём игроков…';
   else if (p.result && topWin) {
-    const nameOf = (u: string) => room.players?.[u]?.name;
-    const main = p.result.wins.filter((w) => !w.side);
-    const side = p.result.wins.filter((w) => w.side);
-    const names = main.map((w) => nameOf(w.uid)).join(' и ');
-    const amount = main.reduce((s, w) => s + w.amount, 0);
+    const names = p.result.wins.map((w) => room.players?.[w.uid]?.name).join(' и ');
     message = topWin.hand
-      ? `${names} ${main.length > 1 ? 'делят' : 'забирает'} ${fmt(amount)} — ${topWin.hand}!`
+      ? `${names} ${p.result.wins.length > 1 ? 'делят' : 'забирает'} ${fmt(pot)} — ${topWin.hand}!`
       : `${names} забирает ${fmt(pot)} — все сбросили`;
-    if (side.length) sideMessage = `Побочный банк: ${side.map((w) => `${nameOf(w.uid)} +${fmt(w.amount)} (${w.hand})`).join(', ')}`;
   } else if (p.last) message = `${room.players?.[p.last.uid]?.name}: ${p.last.text}`;
 
   return (
@@ -200,7 +194,6 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
             <div key={message} className={`poker-msg${p.result ? ' big' : ''}`}>
               {message}
             </div>
-            {sideMessage && <div className="poker-side-msg">{sideMessage}</div>}
             {p.result && <ReadyCount room={room} p={p} />}
           </div>
           {seats.map((uid, i) => {
@@ -373,8 +366,7 @@ export function PokerPhone({ room, code, uid }: { room: Room; code: string; uid:
 
       {mine ? (
         <div className="note win-note">
-          Ты забираешь {mine.side ? 'побочный банк ' : ''}
-          {fmt(mine.amount)}
+          Ты забираешь {fmt(mine.amount)}
           {mine.hand ? ` — ${mine.hand}` : ''}! 🎉
         </div>
       ) : null}
