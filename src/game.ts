@@ -14,8 +14,8 @@ export const FINAL_VOTES = 3;
 
 /** Длительность фаз, секунды. */
 export const TIMES = {
-  answer: 90,
-  finalAnswer: 75,
+  answer: 150,
+  finalAnswer: 120,
   vote: 25,
   finalVote: 35,
   reveal: 8,
