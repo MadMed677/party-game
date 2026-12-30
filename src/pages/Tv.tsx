@@ -83,6 +83,32 @@ export default function Tv({ code }: { code: string }) {
       retryAt.current = Date.now() + 3000;
     } finally {
       busy.current = false;
+      void flushClick();
+    }
+  }
+
+  // Кнопки на ТВ («Закончить», «Дальше», «Ещё раз»): если ведущий сейчас пишет ход,
+  // нажатие ждёт своей очереди и выполняется сразу после — на свежих данных, а не теряется.
+  const pendingClick = useRef<((r: Room) => Updates | null) | null>(null);
+  function click(make: (r: Room) => Updates | null) {
+    pendingClick.current = make;
+    void flushClick();
+  }
+  async function flushClick() {
+    const make = pendingClick.current;
+    const r = roomRef.current;
+    if (!make || !r || busy.current) return;
+    pendingClick.current = null;
+    const updates = make(r);
+    if (!updates) return;
+    busy.current = true;
+    try {
+      await update(ref(db, `rooms/${code}`), updates);
+      setError('');
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      busy.current = false;
     }
   }
 
@@ -138,14 +164,14 @@ export default function Tv({ code }: { code: string }) {
   return (
     <div className="screen tv" onClick={unlockAudio}>
       {s.phase === 'lobby' && (
-        <Lobby room={room} code={code} onStart={() => apply(startSelected(room, serverNow()))} onMode={(mode) => act({ mode })} onPack={(quizPack) => act({ quizPack })} />
+        <Lobby room={room} code={code} onStart={() => click((r) => startSelected(r, serverNow()))} onMode={(mode) => act({ mode })} onPack={(quizPack) => act({ quizPack })} />
       )}
-      {s.phase === 'poker' && <PokerTv room={room} onEnd={() => apply(endPoker(room))} onAgain={() => apply(resetToLobby(room))} />}
+      {s.phase === 'poker' && <PokerTv room={room} onEnd={() => click(endPoker)} onAgain={() => click(resetToLobby)} />}
       {s.phase === 'quiz' && (
         <QuizTv
           room={room}
-          onEnd={() => apply(endQuiz(room))}
-          onAgain={() => apply(resetToLobby(room))}
+          onEnd={() => click(endQuiz)}
+          onAgain={() => click(resetToLobby)}
           onPick={(t, i) => act(quizPickOnTv(room, t, i, serverNow()))}
         />
       )}
@@ -155,9 +181,9 @@ export default function Tv({ code }: { code: string }) {
       )}
       {(s.phase === 'vote' || s.phase === 'reveal') && isFinal(s) && <FinalView room={room} reveal={s.phase === 'reveal'} />}
       {s.phase === 'scores' && <Scores room={room} />}
-      {s.phase === 'end' && <End room={room} onAgain={() => apply(resetToLobby(room))} />}
+      {s.phase === 'end' && <End room={room} onAgain={() => click(resetToLobby)} />}
       {error && <p className="error toast">{error}</p>}
-      <TvFooter room={room} code={code} onSkip={() => apply(skipPhase(room, serverNow()))} />
+      <TvFooter room={room} code={code} onSkip={() => click((r) => skipPhase(r, serverNow()))} />
     </div>
   );
 }
