@@ -1,8 +1,9 @@
 // Пакеты викторины: основной (большой банк тем, из которого каждая партия собирает два раунда) и тестовый.
 import { makeTopic, type QuizPack } from './quizTypes.ts';
 import { ANIMAL_SEX, DARWIN, MOVIES, NEW_YEAR, POOP, WILD } from './quizBankA.ts';
-import { BODY, BOOZE, FINALS, FOOD, LAWS, SONGS, TALES } from './quizBankB.ts';
-import { COUNTRIES, MEMES, PATENTS, PATIENTS, PRICES, TOILETS, TRUTH, USSR } from './quizBankC.ts';
+import { BODY, BOOZE, FINALS, FOOD, SONGS, TALES } from './quizBankB.ts';
+import { MEMES, PATIENTS, TOILETS, TRUTH } from './quizBankC.ts';
+import { CHILDHOOD, DUMB_CRIMINALS, HUMAN_SEX, NY_FOOD, SILLY_ANIMALS, SLOGANS, ZOOMER } from './quizBankD.ts';
 
 export type { QuizPack, QuizQuestion, QuizTopic } from './quizTypes.ts';
 
@@ -14,8 +15,11 @@ const MAIN: QuizPack = {
   topicsPerRound: 5,
   perTopic: 5,
   topics: [
-    POOP, WILD, MOVIES, DARWIN, ANIMAL_SEX, NEW_YEAR, BODY, LAWS, SONGS, TALES, FOOD, BOOZE,
-    PATENTS, PATIENTS, MEMES, PRICES, TRUTH, TOILETS, USSR, COUNTRIES,
+    POOP, WILD, MOVIES, DARWIN, ANIMAL_SEX, NEW_YEAR, BODY, SONGS, TALES, FOOD, BOOZE,
+    PATIENTS, MEMES, TRUTH, TOILETS,
+    ZOOMER, DUMB_CRIMINALS, SLOGANS, SILLY_ANIMALS, HUMAN_SEX, CHILDHOOD, NY_FOOD,
+    // Познавательные, но не смешные — убраны из игры (вернуть: импортировать и добавить сюда):
+    // LAWS (quizBankB), PATENTS, PRICES, USSR, COUNTRIES (quizBankC).
   ],
   finals: FINALS,
 };
