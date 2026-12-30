@@ -3,16 +3,16 @@ import { useState } from 'react';
 import { PlayingCard } from './Poker';
 
 const COMBOS: { name: string; about: string; cards: string[] }[] = [
-  { name: 'Роял-флеш', about: 'Туз, король, дама, валет, десятка одной масти. Почти не бывает — если собрал, кричи.', cards: ['As', 'Ks', 'Qs', 'Js', 'Ts'] },
-  { name: 'Стрит-флеш', about: 'Пять карт подряд одной масти.', cards: ['9h', '8h', '7h', '6h', '5h'] },
-  { name: 'Каре', about: 'Четыре карты одного достоинства.', cards: ['7c', '7d', '7h', '7s', 'Kd'] },
-  { name: 'Фулл-хаус', about: 'Тройка и пара одновременно.', cards: ['Qc', 'Qd', 'Qh', '2s', '2d'] },
-  { name: 'Флеш', about: 'Пять карт одной масти, не обязательно подряд.', cards: ['Ad', 'Jd', '8d', '6d', '2d'] },
-  { name: 'Стрит', about: 'Пять карт подряд, масти любые. Туз может стоять и сверху (10-J-Q-K-A), и снизу (A-2-3-4-5).', cards: ['Tc', '9d', '8h', '7s', '6c'] },
-  { name: 'Сет', about: 'Три карты одного достоинства (тройка).', cards: ['8c', '8d', '8h', 'Ks', '3d'] },
-  { name: 'Две пары', about: 'Две разные пары.', cards: ['Jc', 'Jd', '4h', '4s', 'Ad'] },
-  { name: 'Пара', about: 'Две карты одного достоинства.', cards: ['Tc', 'Td', 'Ah', '7s', '2d'] },
-  { name: 'Старшая карта', about: 'Ничего не собралось — сравниваем самые старшие карты.', cards: ['Ac', 'Jd', '8h', '5s', '2c'] },
+  { name: 'Роял-флеш', about: '10-J-Q-K-A одной масти', cards: ['As', 'Ks', 'Qs', 'Js', 'Ts'] },
+  { name: 'Стрит-флеш', about: '5 подряд одной масти', cards: ['9h', '8h', '7h', '6h', '5h'] },
+  { name: 'Каре', about: '4 одинаковые', cards: ['7c', '7d', '7h', '7s', 'Kd'] },
+  { name: 'Фулл-хаус', about: 'тройка + пара', cards: ['Qc', 'Qd', 'Qh', '2s', '2d'] },
+  { name: 'Флеш', about: '5 одной масти', cards: ['Ad', 'Jd', '8d', '6d', '2d'] },
+  { name: 'Стрит', about: '5 подряд, масти любые', cards: ['Tc', '9d', '8h', '7s', '6c'] },
+  { name: 'Сет', about: '3 одинаковые', cards: ['8c', '8d', '8h', 'Ks', '3d'] },
+  { name: 'Две пары', about: 'две разные пары', cards: ['Jc', 'Jd', '4h', '4s', 'Ad'] },
+  { name: 'Пара', about: '2 одинаковые', cards: ['Tc', 'Td', 'Ah', '7s', '2d'] },
+  { name: 'Старшая карта', about: 'ничего не собралось', cards: ['Ac', 'Jd', '8h', '5s', '2c'] },
 ];
 
 const TERMS: [string, string][] = [
@@ -75,24 +75,21 @@ export function TermsModal({ onClose }: { onClose: () => void }) {
 export function CombosModal({ onClose, mine }: { onClose: () => void; mine?: string }) {
   return (
     <Modal title="🃏 Комбинации" onClose={onClose}>
-      <p className="muted">
-        Сверху — сильнее. Из твоих 2 карт и 5 общих берутся лучшие 5. Если комбинации одинаковые, побеждает та, где карты старше (пара королей бьёт пару
-        дам), а дальше решает кикер.
-      </p>
+      <p className="muted combos-note">Сверху — сильнее. Берутся лучшие 5 из 7 карт. Равные комбинации — решают карты постарше.</p>
       <ol className="combos">
         {COMBOS.map((c, i) => (
           <li key={c.name} className={c.name === mine ? 'mine' : ''}>
-            <div className="combo-title">
-              <span className="combo-rank">{i + 1}</span>
+            <span className="combo-rank">{i + 1}</span>
+            <div className="combo-text">
               <b>{c.name}</b>
-              {c.name === mine && <span className="combo-you">у тебя сейчас</span>}
+              {c.name === mine && <span className="combo-you">у тебя</span>}
+              <small>{c.about}</small>
             </div>
             <div className="combo-cards">
               {c.cards.map((card) => (
-                <PlayingCard key={card} card={card} size="sm" />
+                <PlayingCard key={card} card={card} size="xs" />
               ))}
             </div>
-            <p>{c.about}</p>
           </li>
         ))}
       </ol>

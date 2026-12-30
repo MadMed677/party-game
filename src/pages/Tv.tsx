@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { ref, remove, update } from 'firebase/database';
 import { db, errorText, serverNow } from '../firebase';
-import { secondsLeft, useNow, useRoom, useUser } from '../hooks';
+import { secondsLeft, useNow, useRoom, useUser, useWakeLock } from '../hooks';
 import {
   FINAL_ROUND,
   POINTS,
@@ -108,6 +108,7 @@ export default function Tv({ code }: { code: string }) {
   }, [isHost]);
 
   useTvSounds(room);
+  useWakeLock();
   useTvMusic(room);
   // Сыгранные вопросы викторины запоминаем на этом устройстве.
   const asked = room?.quiz?.asked;
@@ -235,7 +236,7 @@ export function TvFooter({ room, code, onSkip }: { room: Room; code: string; onS
         </span>
       )}
       <span className="spacer" />
-      {room.state.deadline > 0 && (
+      {(room.state.deadline > 0 || (room.state.phase === 'poker' && !!room.poker?.toAct)) && (
         <button className="btn ghost" onClick={onSkip} title="Закончить фазу сейчас">
           Дальше ⏭
         </button>

@@ -10,9 +10,7 @@ export const START_STACK = 1000;
 export const LEVEL_MS = 6 * 60_000;
 /** Ребаи разрешены первые 4 уровня (24 минуты). */
 export const REBUY_LEVELS = 4;
-export const TURN_MS = 30_000;
 /** Ход игрока, который отошёл (💤): ждём недолго. */
-export const AWAY_TURN_MS = 8_000;
 /** Пауза между улицами, когда все в олл-ине и карты докладываются сами. */
 export const RUNOUT_MS = 2_000;
 /** Сколько показываем итог раздачи. */
@@ -361,7 +359,8 @@ function put(s: Seat, amount: number) {
 
 function turnDeadline(uid: string, ctx: TickContext): number {
   if (!ctx.active.includes(uid)) return ctx.now; // вышел совсем — ходим за него сразу
-  return ctx.now + ms(ctx, ctx.online.includes(uid) ? TURN_MS : AWAY_TURN_MS);
+  // Таймера на ход нет: думаем сколько нужно. Если кто-то завис — на ТВ есть кнопка «Дальше».
+  return 0;
 }
 
 function setTurn(p: PokerState, uid: string, ctx: TickContext) {
@@ -634,8 +633,8 @@ export function pokerTick(input: PokerState, ctx: TickContext): TickResult {
       applyAction(p, uid, act, ctx);
       clear.push(uid);
       changed = true;
-    } else if (!p.seats[uid] || !ctx.players.includes(uid) || ctx.now >= p.deadline) {
-      // Время вышло или игрок ушёл: чек, если можно, иначе пас.
+    } else if (!p.seats[uid] || !ctx.players.includes(uid) || p.deadline < 0 || (p.deadline > 0 && ctx.now >= p.deadline)) {
+      // Время вышло, нажали «Дальше» (deadline < 0) или игрок ушёл: чек, если можно, иначе пас.
       const gone = !ctx.players.includes(uid);
       if (!p.seats[uid]) p.toAct = '';
       else applyAction(p, uid, { type: gone || p.currentBet > p.seats[uid].bet ? 'fold' : 'check' }, ctx);

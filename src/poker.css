@@ -71,6 +71,12 @@
 .pcard.red {
   color: #d4142a;
 }
+.pcard.xs {
+  --w: 24px;
+  border-width: 1.5px;
+  box-shadow: 1.5px 1.5px 0 rgba(0, 0, 0, 0.6);
+  animation: none;
+}
 .pcard.sm {
   --w: 40px;
 }
@@ -532,38 +538,51 @@
   margin: 0;
 }
 .combos li {
-  padding: 10px;
+  display: grid;
+  grid-template-columns: 1.3em 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
   border-top: 2px dashed var(--soft);
-  border-radius: 10px;
+  border-radius: 8px;
 }
 .combos li.mine {
   background: var(--accent);
   color: var(--on-accent);
 }
-.combo-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 .combo-rank {
   font-family: var(--font-display);
-  width: 1.6em;
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+.combo-text {
+  min-width: 0;
+  line-height: 1.15;
+}
+.combo-text b {
+  font-size: 0.95em;
+}
+.combo-text small {
+  display: block;
+  font-size: 0.75em;
+  opacity: 0.8;
 }
 .combo-you {
-  margin-left: auto;
-  font-size: 0.8em;
+  margin-left: 6px;
+  white-space: nowrap;
+  font-size: 0.7em;
   font-weight: 800;
   background: #111;
   color: #fff;
-  padding: 1px 8px;
+  padding: 0 6px;
   border-radius: 6px;
 }
 .combo-cards {
   display: flex;
-  gap: 4px;
-  margin: 6px 0 4px;
+  gap: 2px;
 }
-.combos p {
-  margin: 0;
-  line-height: 1.35;
+.combos-note {
+  font-size: 0.8em;
+  margin: 0 0 4px;
+  line-height: 1.3;
 }

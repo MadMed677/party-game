@@ -138,10 +138,15 @@ test('рейз ниже минимального поднимается до м�
   assert.equal(p.currentBet, 40);
 });
 
-test('время вышло — чек или пас', () => {
+test('таймера на ход нет; «Дальше» на ТВ — чек или пас за игрока', () => {
   let p = firstHand();
   const uid = p.toAct;
-  p = pokerTick(p, ctx(p.deadline + 1)).state;
+  assert.equal(p.deadline, 0);
+  assert.equal(pokerTick(p, ctx(10 * 60_000)).state, null);
+  // Даже отвалившегося игрока не торопим.
+  assert.equal(pokerTick(p, ctx(10 * 60_000, {}, { online: players.filter((u) => u !== uid) })).state, null);
+  // Кнопка «Дальше» на ТВ ставит deadline = -1: ходим за игрока сразу.
+  p = pokerTick({ ...p, deadline: -1 }, ctx(4000)).state;
   assert.equal(p.seats[uid].folded, true);
 });
 

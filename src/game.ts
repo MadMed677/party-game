@@ -418,8 +418,11 @@ export function nextStep(room: Room, now: number): Updates | null {
 
 /** Кнопка «Дальше» на ТВ: закончить текущую фазу прямо сейчас. */
 export function skipPhase(room: Room, now: number): Updates | null {
+  if (room.state.phase === 'poker' && room.poker) {
+    if (room.state.deadline <= 0 && !room.poker.toAct) return null;
+    return pokerStep({ ...room, poker: { ...room.poker, deadline: room.poker.toAct ? -1 : now } }, now);
+  }
   if (room.state.deadline <= 0) return null;
-  if (room.state.phase === 'poker' && room.poker) return pokerStep({ ...room, poker: { ...room.poker, deadline: now } }, now);
   if (room.state.phase === 'quiz') {
     const q = normalizeQuiz(room.quiz);
     return q ? quizUpdates(room, quizSkip(q, quizCtx(room, now)).state) : null;

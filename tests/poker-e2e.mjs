@@ -58,6 +58,7 @@ console.log('Покер начался');
 let maxHand = 0;
 let actions = 0;
 let timeouts = 0;
+let silentSince = 0;
 let showdowns = 0;
 const shots = new Set();
 const start = Date.now();
@@ -94,8 +95,13 @@ while (Date.now() - start < 240_000 && maxHand < HANDS) {
       continue;
     }
     if (!(await p.getByText('Твой ход!').count())) continue;
-    // Последний игрок в первой раздаче молчит — должен сработать таймер (чек или пас за него).
+    // Последний игрок в первой раздаче молчит: таймера нет, через 3 с жмём «Дальше» на ТВ — за него чек или пас.
     if (i === N - 1 && maxHand <= 1) {
+      silentSince ||= Date.now();
+      if (Date.now() - silentSince > 3000) {
+        await tv.getByRole('button', { name: /Дальше/ }).click().catch(() => {});
+        silentSince = 0;
+      }
       continue;
     }
     if (!shots.has('phone')) {

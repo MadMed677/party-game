@@ -30,7 +30,7 @@ import type { Room } from '../types';
 
 // ——— Карты ———
 
-export function PlayingCard({ card, back, size = 'md', dim, hl }: { card?: string; back?: boolean; size?: 'sm' | 'md' | 'lg'; dim?: boolean; hl?: boolean }) {
+export function PlayingCard({ card, back, size = 'md', dim, hl }: { card?: string; back?: boolean; size?: 'xs' | 'sm' | 'md' | 'lg'; dim?: boolean; hl?: boolean }) {
   if (back || !card) return <span className={`pcard back ${size}`} />;
   const rank = RANK_LABEL[card[0]] ?? card[0];
   return (
@@ -249,7 +249,6 @@ function TvSeat({ room, p, uid, now, speed, win, style }: { room: Room; p: Poker
       : s.allIn
         ? 'олл-ин'
         : '';
-  const left = turn ? Math.max(0, p.deadline - now) : 0;
   return (
     <div className={`seat${turn ? ' turn' : ''}${win ? ' win' : ''}${!s.inHand || s.folded ? ' out' : ''}`} style={style}>
       {s.inHand && (
@@ -270,11 +269,6 @@ function TvSeat({ room, p, uid, now, speed, win, style }: { room: Room; p: Poker
       {p.result && p.result.ready.includes(uid) && <span className="seat-ready">✅ готов</span>}
       {status && !p.result?.hands[uid] && <span className="seat-status">{status}</span>}
       {s.bet > 0 && <span className="seat-bet">{fmt(s.bet)}</span>}
-      {turn && p.deadline > 0 && (
-        <div className="seat-timer">
-          <div style={{ width: `${Math.min(100, (left / (30_000 * speed)) * 100)}%` }} />
-        </div>
-      )}
     </div>
   );
 }

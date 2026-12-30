@@ -42,3 +42,37 @@ export function secondsLeft(deadline: number, now: number): number {
   if (!deadline) return 0;
   return Math.max(0, Math.ceil((deadline - now) / 1000));
 }
+
+/**
+ * Не даём экрану гаснуть, пока страница открыта (Screen Wake Lock API).
+ * Браузер снимает блокировку, когда вкладка скрыта, — при возвращении берём её снова.
+ */
+export function useWakeLock() {
+  useEffect(() => {
+    type Sentinel = { release: () => Promise<void>; released: boolean };
+    const wl = (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<Sentinel> } }).wakeLock;
+    if (!wl) return;
+    let lock: Sentinel | null = null;
+    let alive = true;
+    const grab = () => {
+      if (!alive || document.visibilityState !== 'visible' || (lock && !lock.released)) return;
+      wl.request('screen').then(
+        (l) => {
+          if (alive) lock = l;
+          else l.release().catch(() => {});
+        },
+        () => {},
+      );
+    };
+    grab();
+    document.addEventListener('visibilitychange', grab);
+    // Некоторые браузеры разрешают блокировку только после клика.
+    window.addEventListener('pointerdown', grab);
+    return () => {
+      alive = false;
+      document.removeEventListener('visibilitychange', grab);
+      window.removeEventListener('pointerdown', grab);
+      lock?.release().catch(() => {});
+    };
+  }, []);
+}
