@@ -8,7 +8,6 @@ export const QUIZ_MIN_PLAYERS = 2;
 
 /** Длительность этапов, секунды. */
 export const QUIZ_TIMES = {
-  pick: 25,
   question: 25,
   reveal: 12,
   roundEnd: 12,
@@ -197,7 +196,7 @@ export function buildBoards(pack: QuizPack, played: Set<string>, rnd = Math.rand
   return { boards, final: finalPool[Math.floor(rnd() * finalPool.length)]?.id ?? '' };
 }
 
-export function newQuiz(packId: string, players: string[], ctx: Clock, played: string[] = [], rnd = Math.random): QuizState {
+export function newQuiz(packId: string, players: string[], _ctx: Clock, played: string[] = [], rnd = Math.random): QuizState {
   const pack = packById(packId);
   const scores: Record<string, number> = {};
   for (const uid of players) scores[uid] = 0;
@@ -205,7 +204,7 @@ export function newQuiz(packId: string, players: string[], ctx: Clock, played: s
   return {
     pack: pack.id,
     stage: 'pick',
-    deadline: secs(ctx, QUIZ_TIMES.pick),
+    deadline: 0, // выбор клетки — без таймера
     seq: 0,
     players: [...players],
     scores,
@@ -319,9 +318,9 @@ function startFinal(q: QuizState, ctx: Clock, rnd = Math.random): QuizState {
 }
 
 /** Новый раунд: чистое табло, выбирает тот, у кого меньше всех очков. */
-function nextRound(q: QuizState, ctx: Clock): QuizState {
+function nextRound(q: QuizState): QuizState {
   const last = [...q.players].sort((a, b) => (q.scores[a] ?? 0) - (q.scores[b] ?? 0))[0] ?? q.chooser;
-  return { ...q, stage: 'pick', round: q.round + 1, used: {}, cell: null, result: null, chooser: last, deadline: secs(ctx, QUIZ_TIMES.pick) };
+  return { ...q, stage: 'pick', round: q.round + 1, used: {}, cell: null, result: null, chooser: last, deadline: 0 };
 }
 
 /** Есть ли ещё раунды после текущего. */
@@ -379,7 +378,7 @@ export function quizTick(input: QuizState, ctx: QuizContext, rnd = Math.random):
   switch (q.stage) {
     case 'pick':
       if (timeUp) {
-        // Выбирающий уснул — берём случайную клетку.
+        // Таймера на выбор нет; сюда попадаем только по кнопке «Дальше» — берём случайную клетку.
         const cells = freeCells(q);
         const c = cells[Math.floor(rnd() * cells.length)];
         q = c ? pickCell(q, c.t, c.q, ctx, rnd) : endOfBoard(q);
@@ -397,13 +396,13 @@ export function quizTick(input: QuizState, ctx: QuizContext, rnd = Math.random):
     }
     case 'reveal':
       if (timeUp) {
-        q = freeCells(q).length ? { ...q, stage: 'pick', cell: null, deadline: secs(ctx, QUIZ_TIMES.pick) } : endOfBoard(q);
+        q = freeCells(q).length ? { ...q, stage: 'pick', cell: null, deadline: 0 } : endOfBoard(q);
         changed = true;
       }
       break;
     case 'roundEnd':
       if (timeUp) {
-        q = nextRound(q, ctx);
+        q = nextRound(q);
         changed = true;
       }
       break;

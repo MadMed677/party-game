@@ -1,7 +1,7 @@
 // Тесты викторины: node --experimental-strip-types --test tests/quiz.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newQuiz, quizTick, freeCells, currentQuestion, betCap, normalizeQuiz, buildBoards, FINAL_MIN_CAP } from '../src/quiz.ts';
+import { newQuiz, quizTick, quizSkip, freeCells, currentQuestion, betCap, normalizeQuiz, buildBoards, FINAL_MIN_CAP } from '../src/quiz.ts';
 import { QUIZ_PACKS, packById } from '../src/quizPacks.ts';
 
 const P = ['a', 'b', 'c'];
@@ -71,9 +71,11 @@ test('выбор клетки, ответы, очки и право выбора
   assert.equal(freeCells(q).length, 8);
 });
 
-test('выбирающий уснул — клетка выбирается сама; офлайн-игроков не ждём', () => {
+test('выбор без таймера; «Дальше» выбирает случайную клетку; офлайн-игроков не ждём', () => {
   let q = newQuiz('test', P, { now: 0, speed: 1 }, [], rnd0);
-  q = quizTick(q, ctx(25_000), rnd0).state;
+  assert.equal(q.deadline, 0);
+  assert.equal(quizTick(q, ctx(600_000), rnd0).state, null);
+  q = quizSkip(q, ctx(25_000), rnd0).state;
   assert.equal(q.stage, 'question');
   q = quizTick(q, ctx(25_100, { a: { type: 'answer', seq: q.seq, c: currentQuestion(q).answer } }, ['a']), rnd0).state;
   assert.equal(q.stage, 'reveal');

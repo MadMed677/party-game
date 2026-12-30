@@ -54,7 +54,6 @@ function TvBoard({ room, q, onPick }: { room: Room; q: QuizState; onPick: (t: nu
     <>
       <div className="quiz-msg">
         <Avatar player={chooser} /> Выбирает <b>{chooser?.name}</b>
-        <Timer deadline={q.deadline} />
       </div>
       <div className="quiz-board" style={{ gridTemplateColumns: `repeat(${board(q).length}, 1fr)` }}>
         {board(q).map((col, ti) => {
