@@ -58,6 +58,8 @@ export interface HandWin {
   hand: string;
   /** Пять карт комбинации. */
   best: string[];
+  /** Выиграл только побочный банк (основной забрал кто-то другой). */
+  side?: boolean;
 }
 
 export interface PokerState {
@@ -281,7 +283,7 @@ export function normalizePoker(raw: Partial<PokerState> | null | undefined): Pok
     last: raw.last ?? null,
     result: raw.result
       ? {
-          wins: (raw.result.wins ?? []).map((w) => ({ uid: w.uid, amount: w.amount ?? 0, hand: w.hand ?? '', best: w.best ?? [] })),
+          wins: (raw.result.wins ?? []).map((w) => ({ uid: w.uid, amount: w.amount ?? 0, hand: w.hand ?? '', best: w.best ?? [], side: !!w.side })),
           shown: raw.result.shown ?? [],
           hands: raw.result.hands ?? {},
           ready: raw.result.ready ?? [],
@@ -475,7 +477,7 @@ function endStreet(p: PokerState, ctx: TickContext) {
   else runout(p, ctx);
 }
 
-function showdown(p: PokerState, ctx: TickContext) {
+export function showdown(p: PokerState, ctx: TickContext) {
   p.street = 'showdown';
   p.toAct = '';
   p.open = true;
@@ -487,7 +489,8 @@ function showdown(p: PokerState, ctx: TickContext) {
   const won: Record<string, number> = {};
   // Порядок для лишней фишки при делёжке: от дилера по часовой.
   const fromDealer = [...p.order.slice(p.order.indexOf(p.dealer) + 1), ...p.order.slice(0, p.order.indexOf(p.dealer) + 1)];
-  for (const pot of buildPots(contributions, live)) {
+  const mainWinners = new Set<string>();
+  for (const [potIndex, pot] of buildPots(contributions, live).entries()) {
     let top: number[] | null = null;
     let winners: string[] = [];
     for (const uid of pot.eligible) {
@@ -498,6 +501,7 @@ function showdown(p: PokerState, ctx: TickContext) {
       } else if (c === 0) winners.push(uid);
     }
     winners.sort((a, b) => fromDealer.indexOf(a) - fromDealer.indexOf(b));
+    if (potIndex === 0) winners.forEach((u) => mainWinners.add(u));
     const share = Math.floor(pot.amount / winners.length);
     let rest = pot.amount - share * winners.length;
     for (const uid of winners) {
@@ -513,8 +517,9 @@ function showdown(p: PokerState, ctx: TickContext) {
   }
   p.result = {
     wins: Object.entries(won)
-      .sort((a, b) => b[1] - a[1])
-      .map(([uid, amount]) => ({ uid, amount, hand: hands[uid].name, best: hands[uid].best })),
+      .map(([uid, amount]) => ({ uid, amount, hand: hands[uid].name, best: hands[uid].best, side: !mainWinners.has(uid) }))
+      // Сначала те, кто взял основной банк, потом — побочные.
+      .sort((a, b) => Number(a.side) - Number(b.side) || b.amount - a.amount),
     shown: live,
     hands: Object.fromEntries(live.map((uid) => [uid, hands[uid].name])),
     ready: [],

@@ -13,6 +13,7 @@ import {
   START_STACK,
   LEVEL_MS,
   REBUY_LEVELS,
+  showdown,
 } from '../src/poker.ts';
 
 const h = (s) => s.split(' ');
@@ -264,4 +265,26 @@ test('«Готов» не ждём от тех, кто не на связи', ()
 test('на вскрытии подписаны комбинации всех', () => {
   const { p } = playHand(firstHand(), (p, uid) => ({ type: p.currentBet > p.seats[uid].bet ? 'call' : 'check' }), 0);
   assert.equal(Object.keys(p.result.hands).length, 4);
+});
+
+test('побочный банк: олл-ин со стритом берёт основной, остальное — лучшему из оставшихся', () => {
+  let p = firstHand();
+  // p1 — стрит, но вложил меньше; p2 — две пары; p3 — пара.
+  p.board = ['Js', '8s', '9s', '4h', 'Ac'];
+  p.seats.p1.cards = ['Qd', 'Th'];
+  p.seats.p2.cards = ['4d', 'Jd'];
+  p.seats.p3.cards = ['8d', '2s'];
+  for (const u of players) Object.assign(p.seats[u], { inHand: true, folded: false, allIn: false, bet: 0, stack: 0 });
+  p.seats.p1.total = 500;
+  p.seats.p2.total = 1000;
+  p.seats.p3.total = 1000;
+  Object.assign(p.seats.p4, { folded: true, total: 0 });
+  showdown(p, ctx(1));
+  const w = Object.fromEntries(p.result.wins.map((x) => [x.uid, x]));
+  assert.equal(w.p1.amount, 1500);
+  assert.equal(w.p1.side, false);
+  assert.equal(w.p1.hand, 'Стрит');
+  assert.equal(w.p2.amount, 1000);
+  assert.equal(w.p2.side, true);
+  assert.equal(p.result.wins[0].uid, 'p1');
 });
