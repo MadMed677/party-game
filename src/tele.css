@@ -94,7 +94,17 @@
   text-align: center;
 }
 .tele-task b {
-  color: var(--accent);
+  /* Фраза — тёмная плашка с белым текстом: на светлом фоне читается в любом освещении. */
+  display: inline-block;
+  margin-top: 6px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: #1d1d1b;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 1.15em;
+  line-height: 1.25;
+  box-shadow: 4px 4px 0 var(--accent);
 }
 .tele-guess,
 .tele-mine {

@@ -469,7 +469,9 @@ function PhonePlay({ room, code, uid, t }: { room: Room; code: string; uid: stri
       {kind === 'draw' && (
         <>
           <p className="tele-task">
-            Нарисуй: <b>{prev?.text ?? '…'}</b>
+            Нарисуй:
+            <br />
+            <b>{prev?.text ?? '…'}</b>
           </p>
           <DrawPad strokes={strokes} setStrokes={setStrokes} />
           {tooBig && <p className="error">Слишком сложный рисунок — убери пару штрихов.</p>}
