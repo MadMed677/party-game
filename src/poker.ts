@@ -435,7 +435,9 @@ function endStreet(p: PokerState, ctx: TickContext) {
     p.board.push(p.deck.pop()!);
     p.street = 'river';
   }
-  const first = p.open ? '' : nextActor(p, p.dealer);
+  // Очередь не сбрасывается: новую улицу начинает следующий по часовой после того, кто ходил последним.
+  // Так ход всегда идёт по кругу без скачков (в казино каждую улицу начинают слева от дилера — за столом это путает).
+  const first = p.open ? '' : nextActor(p, p.last && p.seats[p.last.uid] ? p.last.uid : p.dealer);
   if (first) setTurn(p, first, ctx);
   else runout(p, ctx);
 }

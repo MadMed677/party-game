@@ -270,3 +270,27 @@ test('один общий банк: олл-ин со стритом забира
   assert.deepEqual(p.result.wins.map((w) => [w.uid, w.amount, w.hand]), [['p1', 2600, 'Стрит']]);
   assert.equal(p.seats.p1.stack, 2600);
 });
+
+test('ход всегда по кругу: новая улица начинается со следующего после последнего походившего', () => {
+  let p = firstHand();
+  let now = 0;
+  const seen = [];
+  // Все коллируют/чекают; записываем порядок ходов через префлоп и флоп.
+  while (p.street === 'preflop' || p.street === 'flop') {
+    if (p.toAct) {
+      seen.push(p.toAct);
+      const s = p.seats[p.toAct];
+      const type = p.currentBet > s.bet ? 'call' : 'check';
+      p = pokerTick(p, ctx(now, { [p.toAct]: { type, seq: p.seq } })).state;
+    } else {
+      now = Math.max(now + 1, p.deadline);
+      p = pokerTick(p, ctx(now)).state ?? p;
+    }
+  }
+  // Каждый следующий ход — следующий игрок по кругу, без скачков.
+  for (let i = 1; i < seen.length; i++) {
+    const prev = p.order.indexOf(seen[i - 1]);
+    assert.equal(seen[i], p.order[(prev + 1) % p.order.length], `ход ${i}: ${seen.join(',')} / места: ${p.order.join(',')}`);
+  }
+  assert.ok(seen.length >= 8);
+});
