@@ -1122,3 +1122,20 @@ textarea {
 .kick-row .spacer {
   flex: 1;
 }
+
+/* Смена имени и аватарки в лобби. */
+.profile-edit {
+  align-items: stretch;
+  text-align: left;
+  padding: 12px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.7);
+}
+.profile-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+.body-mini-avatar {
+  font-size: 1.2em;
+}

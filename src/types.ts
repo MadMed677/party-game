@@ -109,6 +109,8 @@ export interface Room {
   teleAct?: Record<string, TeleAct>;
   /** Испорченный телефон: «смешно!» teleLike[c0s1][uid] = true. */
   teleLike?: Record<string, Record<string, boolean>>;
+  /** «Готово» после показа цепочки: teleReady[c0][uid] = true. */
+  teleReady?: Record<string, Record<string, boolean>>;
   /** Вернуться в игру с нового входа: reclaim[новый uid] = { from: старый uid }. ТВ переносит всё и стирает запрос. */
   reclaim?: Record<string, { from: string }>;
   /** Выбранный пакет вопросов викторины. */

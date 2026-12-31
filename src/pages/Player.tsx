@@ -1,6 +1,6 @@
 import { unlockAudio } from '../sound';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ref, remove, serverTimestamp, set } from 'firebase/database';
+import { ref, remove, serverTimestamp, set, update } from 'firebase/database';
 import { db, errorText, trackPresence } from '../firebase';
 import { useNow, useRoom, useUser } from '../hooks';
 import {
@@ -558,29 +558,83 @@ export function PhoneScores({ room, code, uid }: { room: Room; code: string; uid
   );
 }
 
-/** Сменить человечка за покерным столом (для тех, кто зашёл до появления персонажей, или если захотелось другого). */
+/** Сменить имя, аватарку и человечка за покерным столом — в лобби, между играми. */
 function BodyPicker({ room, code, uid }: { room: Room; code: string; uid: string }) {
+  const me = room.players?.[uid];
+  const mine = characterOf(me, uid);
   const [open, setOpen] = useState(false);
-  const mine = characterOf(room.players?.[uid], uid);
-  async function pick(id: string) {
-    localStorage.setItem(BODY_KEY, id);
-    setOpen(false);
-    await set(ref(db, `rooms/${code}/players/${uid}/body`), id).catch(() => {});
+  const [name, setName] = useState(me?.name ?? '');
+  const [avatar, setAvatar] = useState(me?.avatar ?? AVATARS[0]);
+  const [body, setBody] = useState(mine.id);
+  const [error, setError] = useState('');
+  const taken = new Set(Object.entries(room.players ?? {}).filter(([u]) => u !== uid).map(([, p]) => p.avatar));
+
+  function start() {
+    setName(me?.name ?? '');
+    setAvatar(me?.avatar ?? AVATARS[0]);
+    setBody(mine.id);
+    setError('');
+    setOpen(true);
   }
+  async function save() {
+    const n = name.trim().slice(0, 16);
+    if (!n) return;
+    if (taken.has(avatar)) return setError('Эту аватарку уже кто-то взял — выбери другую.');
+    localStorage.setItem(NAME_KEY, n);
+    localStorage.setItem(AVATAR_KEY, avatar);
+    localStorage.setItem(BODY_KEY, body);
+    try {
+      await update(ref(db, `rooms/${code}/players/${uid}`), { name: n, avatar, body });
+      setOpen(false);
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  if (!open)
+    return (
+      <div className="body-picker">
+        <button type="button" className="btn small" onClick={start}>
+          <span className="body-mini-avatar">{me?.avatar}</span>
+          <Character c={mine} className="body-mini" /> Сменить имя и аватарку
+        </button>
+      </div>
+    );
   return (
-    <div className="body-picker">
-      <button type="button" className="btn small" onClick={() => setOpen(!open)}>
-        <Character c={mine} className="body-mini" /> {open ? 'Готово' : 'Сменить человечка'}
-      </button>
-      {open && (
+    <div className="body-picker profile-edit">
+      <label className="field">
+        <span>Имя</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={16} placeholder="Имя" />
+      </label>
+      <div className="field">
+        <span>Аватарка</span>
+        <div className="avatar-picker">
+          {AVATARS.map((a) => (
+            <button type="button" key={a} className={`avatar-option${a === avatar ? ' selected' : ''}`} disabled={taken.has(a)} onClick={() => setAvatar(a)}>
+              {a}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="field">
+        <span>Человечек за покерным столом</span>
         <div className="character-picker">
           {CHARACTERS.map((c) => (
-            <button type="button" key={c.id} title={c.title} aria-label={c.title} className={`character-option${c.id === mine.id ? ' selected' : ''}`} onClick={() => pick(c.id)}>
+            <button type="button" key={c.id} title={c.title} aria-label={c.title} className={`character-option${c.id === body ? ' selected' : ''}`} onClick={() => setBody(c.id)}>
               <Character c={c} />
             </button>
           ))}
         </div>
-      )}
+      </div>
+      {error && <p className="error">{error}</p>}
+      <div className="profile-actions">
+        <button type="button" className="btn" onClick={() => setOpen(false)}>
+          Отмена
+        </button>
+        <button type="button" className="btn primary" disabled={!name.trim()} onClick={save}>
+          Сохранить
+        </button>
+      </div>
     </div>
   );
 }

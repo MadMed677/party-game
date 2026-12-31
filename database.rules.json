@@ -147,6 +147,14 @@
               ".validate": "newData.val() == true"
             }
           }
+        },
+        "teleReady": {
+          "$key": {
+            "$uid": {
+              ".write": "auth != null && auth.uid == $uid && root.child('rooms').child($code).child('players').child(auth.uid).exists() && root.child('rooms').child($code).child('state/phase').val() == 'tele' && $key.matches(/^c[0-9]+$/)",
+              ".validate": "newData.val() == true"
+            }
+          }
         }
       }
     },

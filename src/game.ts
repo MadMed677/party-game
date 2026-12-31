@@ -195,6 +195,7 @@ export function resetToLobby(room: Room): Updates {
     teleBook: null,
     teleAct: null,
     teleLike: null,
+    teleReady: null,
     control: null,
     state: { ...initialState(), game: (room.state.game ?? 1) + 1 },
   };
@@ -635,6 +636,7 @@ export function startTele(room: Room, now: number): Updates {
     teleBook: null,
     teleAct: null,
     teleLike: null,
+    teleReady: null,
     control: null,
     rounds: null,
     scores: null,
@@ -643,7 +645,7 @@ export function startTele(room: Room, now: number): Updates {
 }
 
 function teleCtx(room: Room, now: number) {
-  return { now, speed: room.speed ?? 1, online: onlineIds(room), acts: room.teleAct ?? {}, book: room.teleBook ?? {} };
+  return { now, speed: room.speed ?? 1, online: onlineIds(room), acts: room.teleAct ?? {}, book: room.teleBook ?? {}, ready: room.teleReady ?? {} };
 }
 
 function teleUpdates(room: Room, res: TeleTick): Updates | null {

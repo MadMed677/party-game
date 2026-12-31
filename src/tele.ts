@@ -15,8 +15,8 @@ export const TELE_TIMES = {
   showText: 7,
   /** Показ одного рисунка. */
   showDraw: 9,
-  /** Вся цепочка целиком в конце. */
-  chainEnd: 15,
+  /** Вся цепочка целиком в конце: ждём, пока все нажмут «Готово». Это — запас на случай, если кто-то завис. */
+  chainEnd: 240,
 };
 
 export type TeleStage = 'play' | 'reveal' | 'over';
@@ -62,6 +62,8 @@ export interface TeleContext {
   online: string[];
   acts: Record<string, TeleAct>;
   book: TeleBook;
+  /** Кто посмотрел цепочку и нажал «Готово»: ready[`c${цепочка}`][uid]. */
+  ready?: Record<string, Record<string, boolean>>;
 }
 
 export interface TeleTick {
@@ -174,8 +176,23 @@ export function teleTick(input: TeleState, ctx: TeleContext, rnd = Math.random):
     return { state: t, writes, clear };
   }
 
-  if (t.stage === 'reveal' && timeUp) t = advanceReveal(t, ctx);
+  if (t.stage === 'reveal') {
+    if (t.item >= t.steps) {
+      // Цепочка открыта целиком — листаем дальше, только когда все, кто на связи, нажали «Готово».
+      if (timeUp || readyDone(t, ctx)) t = advanceReveal(t, ctx);
+    } else if (timeUp) t = advanceReveal(t, ctx);
+  }
   return { state: t, writes, clear };
+}
+
+/** Кого ждём на «Готово» в конце цепочки: игроки этой игры, которые на связи. */
+export function readyWaiting(t: TeleState, online: string[], ready: Record<string, Record<string, boolean>> | undefined): string[] {
+  const r = ready?.[chainKey(t.chain)] ?? {};
+  return t.players.filter((u) => online.includes(u) && !r[u]);
+}
+
+function readyDone(t: TeleState, ctx: TeleContext): boolean {
+  return readyWaiting(t, ctx.online, ctx.ready).length === 0;
 }
 
 function showTime(t: TeleState, item: number): number {

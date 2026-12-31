@@ -358,3 +358,21 @@
 .tele-strip.all.chain .tele-text {
   font-size: 1.3em;
 }
+
+/* Конец цепочки: кого ждём на «Готово». */
+.tele-ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 1vh;
+}
+.tele-ready-btn {
+  width: 100%;
+  margin: 4px 0 10px;
+}
+.tele-ready-wait {
+  font-weight: 700;
+  margin: 4px 0 10px;
+}

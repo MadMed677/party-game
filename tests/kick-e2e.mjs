@@ -52,6 +52,16 @@ await tv.waitForFunction(() => document.querySelectorAll('.player-slot:not(.empt
 const lobbyKick = await phones[4].getByPlaceholder('Имя').waitFor({ timeout: 10000 }).then(() => true, () => false);
 console.log('В лобби убран, телефон снова видит вход:', lobbyKick);
 
+// Смена имени и аватарки в лобби.
+await phones[1].getByRole('button', { name: /Сменить имя/ }).click();
+await phones[1].locator('.profile-edit input').fill('Ксю');
+await phones[1].locator('.profile-edit .avatar-option:not([disabled]):not(.selected)').last().click();
+await phones[1].screenshot({ path: `${SHOTS}/profile-edit.png` });
+await phones[1].getByRole('button', { name: 'Сохранить' }).click();
+const renamed = await tv.locator('.player-slot', { hasText: 'Ксю' }).waitFor({ timeout: 10000 }).then(() => true, () => false);
+console.log('Имя сменилось на ТВ:', renamed);
+NAMES[1] = 'Ксю';
+
 // 2) Посреди покера.
 await phones[0].locator('.mode-option', { hasText: 'Покер' }).click();
 await tv.locator('.mode-option.selected', { hasText: 'Покер' }).waitFor({ timeout: 10000 });
@@ -98,4 +108,4 @@ const left = await lobbySlots();
 console.log('В новом лобби игроков:', left);
 console.log('Ошибки в консоли:', errors.length ? errors : 'нет');
 await browser.close();
-process.exit(lobbyKick && phoneMsg && notWaiting && gone && left === 3 && errors.length === 0 ? 0 : 1);
+process.exit(renamed && lobbyKick && phoneMsg && notWaiting && gone && left === 3 && errors.length === 0 ? 0 : 1);

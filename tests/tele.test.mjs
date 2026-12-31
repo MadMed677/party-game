@@ -1,7 +1,7 @@
 // Тесты «Испорченного телефона»: node --experimental-strip-types --test tests/tele.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newTele, teleTick, teleSkip, assignee, chainOf, stepsFor, itemOf, kindOf, encodeDrawing, decodeDrawing, topItems, likeCounts, likesByPlayer, TELE_TIMES } from '../src/tele.ts';
+import { newTele, teleTick, teleSkip, assignee, chainOf, stepsFor, itemOf, kindOf, encodeDrawing, decodeDrawing, topItems, likeCounts, likesByPlayer, TELE_TIMES, readyWaiting } from '../src/tele.ts';
 
 const apply = (book, writes) => {
   for (const [path, item] of Object.entries(writes)) {
@@ -109,4 +109,21 @@ test('хиты и лайки по игрокам', () => {
   assert.deepEqual(top.map((x) => [x.c, x.s, x.likes]), [[0, 1, 2], [0, 0, 1]]);
   assert.deepEqual(likesByPlayer(t, book, likes), { a: 1, b: 2, c: 0 });
   assert.ok(TELE_TIMES.draw > TELE_TIMES.guess);
+});
+
+test('конец цепочки ждёт «Готово» от всех, кто на связи', () => {
+  let t = newTele(['a', 'b', 'c'], { now: 0, speed: 1 });
+  t = { ...t, stage: 'reveal', chain: 0, item: t.steps, deadline: 1000 };
+  const ctx = (ready, now = 10) => ({ now, speed: 1, online: ['a', 'b', 'c'], acts: {}, book: {}, ready });
+  assert.equal(teleTick(t, ctx({ c0: { a: true } })).state.chain, 0);
+  assert.deepEqual(readyWaiting(t, ['a', 'b', 'c'], { c0: { a: true } }), ['b', 'c']);
+  assert.equal(teleTick(t, ctx({ c0: { a: true, b: true, c: true } })).state.chain, 1);
+  // офлайн не ждём
+  assert.equal(teleTick(t, { ...ctx({ c0: { a: true, b: true } }), online: ['a', 'b'] }).state.chain, 1);
+  // запасной таймер
+  assert.equal(teleTick(t, ctx({}, 2000)).state.chain, 1);
+  // шаги внутри цепочки — по таймеру, «Готово» не нужно
+  const mid = { ...t, item: 1, deadline: 1000 };
+  assert.equal(teleTick(mid, ctx({}, 10)).state.item, 1);
+  assert.equal(teleTick(mid, ctx({}, 2000)).state.item, 2);
 });

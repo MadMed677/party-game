@@ -83,6 +83,7 @@ let writes = 0;
 let draws = 0;
 let guesses = 0;
 let likes = 0;
+let readies = 0;
 let silentSeen = false;
 const start = Date.now();
 const LIMIT = Number(process.env.LIMIT ?? 300) * 1000;
@@ -121,6 +122,13 @@ while (Date.now() - start < LIMIT) {
           likes++;
           await shot('phoneReveal', p, 'tele-phone-reveal');
         }
+        const ready = p.getByRole('button', { name: /Готово ➡️/ });
+        if (await ready.count()) {
+          await shot('chainEnd', tv, 'tele-tv-chain-wait');
+          await shot('phoneReady', p, 'tele-phone-ready');
+          await ready.click();
+          readies++;
+        }
       }
     } catch {
       // экран сменился посреди клика — попробуем на следующем круге
@@ -133,7 +141,7 @@ const over = (await tv.getByText('Испорченный телефон окон
 await tv.waitForTimeout(800);
 await tv.screenshot({ path: `${SHOTS}/tele-tv-over.png` });
 const hits = (await tv.getByText('Хиты вечера').count()) > 0;
-console.log('Фраз:', writes, 'рисунков:', draws, 'догадок:', guesses, 'лайков:', likes);
+console.log('Фраз:', writes, 'рисунков:', draws, 'догадок:', guesses, 'лайков:', likes, '«Готово»:', readies);
 console.log('Конец игры на ТВ:', over, 'хиты:', hits);
 let back = false;
 if (over) {
@@ -143,4 +151,4 @@ if (over) {
 console.log('Вернулись в лобби:', back);
 console.log('Ошибки в консоли:', errors.length ? errors : 'нет');
 await browser.close();
-process.exit(lobbyFits && over && hits && back && writes >= N && draws > 0 && guesses > 0 && !errors.length ? 0 : 1);
+process.exit(lobbyFits && over && hits && back && writes >= N && draws > 0 && guesses > 0 && readies >= N && !errors.length ? 0 : 1);

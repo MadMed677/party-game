@@ -3,12 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ref, set } from 'firebase/database';
 import { db, errorText, serverNow } from '../firebase';
 import { useNow } from '../hooks';
-import { vipId } from '../game';
+import { playerIds, vipId } from '../game';
 import {
   BRUSHES, MAX_DRAW, MAX_TEXT, PALETTE, chainOf, decodeDrawing, encodeDrawing, itemOf, kindOf, likeCounts, likeKey, likesByPlayer,
-  normalizeTele, randomPrompt, topItems, type Stroke, type TeleItem, type TeleState,
+  normalizeTele, randomPrompt, readyWaiting, topItems, type Stroke, type TeleItem, type TeleState,
 } from '../tele';
-import { Avatar } from '../components';
+import { Avatar, PlayerChip } from '../components';
+
+const onlineOf = (room: Room) => playerIds(room).filter((u) => room.presence?.[u] === true);
 import { sfx } from '../sound';
 import { isVoiceOn, speak } from '../voice';
 import type { Room } from '../types';
@@ -272,6 +274,16 @@ function TvReveal({ room, t }: { room: Room; t: TeleState }) {
             <ItemCard key={s} room={room} item={it} step={s} likes={likes[likeKey(c, s)]} size="sm" />
           ))}
         </div>
+        <div className="tele-ready">
+          <span className="muted">Ставьте 😂 и жмите «Готово» на телефонах:</span>
+          {t.players
+            .filter((u) => room.players?.[u] && !room.players[u].left)
+            .map((u) => {
+              const done = !!room.teleReady?.[`c${c}`]?.[u];
+              const away = !done && room.presence?.[u] !== true;
+              return <PlayerChip key={u} player={room.players?.[u]} dim={!done} mark={done ? '✅' : away ? '💤' : '👀'} />;
+            })}
+        </div>
       </div>
     );
   }
@@ -488,6 +500,7 @@ function PhoneReveal({ room, code, uid, t }: { room: Room; code: string; uid: st
         {t.players[c] === uid && ' (твоя!)'}
       </h2>
       <p className="muted">Жми 😂 на том, что рассмешило.</p>
+      {t.item >= t.steps && <ReadyButton room={room} code={code} uid={uid} t={t} />}
       <div className="tele-phone-list">
         {rows.map((s) => {
           const item = itemOf(room.teleBook, c, s);
@@ -501,6 +514,28 @@ function PhoneReveal({ room, code, uid, t }: { room: Room; code: string; uid: st
         })}
       </div>
     </div>
+  );
+}
+
+function ReadyButton({ room, code, uid, t }: { room: Room; code: string; uid: string; t: TeleState }) {
+  const key = `c${t.chain}`;
+  const done = !!room.teleReady?.[key]?.[uid];
+  if (!t.players.includes(uid)) return null;
+  if (done) {
+    const left = readyWaiting(t, onlineOf(room), room.teleReady).length;
+    return <p className="tele-ready-wait">✅ Ждём остальных{left ? `: ещё ${left}` : '…'}</p>;
+  }
+  return (
+    <button
+      type="button"
+      className="btn primary big tele-ready-btn"
+      onClick={() => {
+        navigator.vibrate?.(30);
+        void set(ref(db, `rooms/${code}/teleReady/${key}/${uid}`), true);
+      }}
+    >
+      Готово ➡️
+    </button>
   );
 }
 
