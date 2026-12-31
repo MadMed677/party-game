@@ -19,6 +19,7 @@ import {
   modeOf,
   minPlayers,
   reclaimable,
+  playerIds,
 } from '../game';
 import { PokerPhone } from './Poker';
 import { QuizPhone } from './Quiz';
@@ -59,6 +60,7 @@ export default function Player({ code }: { code: string }) {
   if (!user || room === undefined) return <div className="screen center muted">Загрузка…</div>;
   if (room === null) return <Message title={`Комнаты ${code} нет`} text="Проверь код на экране телевизора." />;
   if (!me) return <JoinForm room={room} code={code} uid={uid} />;
+  if (me.left) return <Message title="Тебя убрали из игры 👋" text="Когда партия закончится и все вернутся в лобби, сможешь зайти заново." />;
 
   const s = room.state;
   const score = room.scores?.[uid] ?? 0;
@@ -113,7 +115,7 @@ export function JoinForm({ room, code, uid }: { room: Room; code: string; uid: s
   const [body, setBody] = useState(() => localStorage.getItem(BODY_KEY) ?? CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)].id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const full = Object.keys(room.players ?? {}).length >= MAX_PLAYERS;
+  const full = playerIds(room).length >= MAX_PLAYERS;
   const now = useNow(2000);
   const lost = reclaimable(room, now);
   const [claiming, setClaiming] = useState('');

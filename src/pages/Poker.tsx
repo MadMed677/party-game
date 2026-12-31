@@ -3,7 +3,7 @@ import { ref, set } from 'firebase/database';
 import { db, errorText, serverNow } from '../firebase';
 import { dealerSays, type VoiceEvent } from '../voice';
 import { secondsLeft, useNow } from '../hooks';
-import { vipId } from '../game';
+import { playerIds, vipId } from '../game';
 import {
   BLINDS,
   LEVEL_MS,
@@ -255,8 +255,8 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
 }
 
 function ReadyCount({ room, p }: { room: Room; p: PokerState }) {
-  const online = Object.keys(room.players ?? {}).filter((u) => room.presence?.[u] === true);
-  const need = readyNeeded(p, online, Object.keys(room.players ?? {}));
+  const online = playerIds(room).filter((u) => room.presence?.[u] === true);
+  const need = readyNeeded(p, online, playerIds(room));
   const ready = need.filter((u) => p.result!.ready.includes(u)).length;
   return (
     <div className="ready-count">
@@ -448,8 +448,8 @@ function currentHand(cards: string[], board: string[]): string {
 function ReadyBlock({ room, p, uid, onReady }: { room: Room; p: PokerState; uid: string; onReady: () => void }) {
   const [pressed, setPressed] = useState(false);
   const r = p.result!;
-  const online = Object.keys(room.players ?? {}).filter((u) => room.presence?.[u] === true);
-  const need = readyNeeded(p, online, Object.keys(room.players ?? {}));
+  const online = playerIds(room).filter((u) => room.presence?.[u] === true);
+  const need = readyNeeded(p, online, playerIds(room));
   const waiting = need.filter((u) => !r.ready.includes(u));
   const iAmReady = r.ready.includes(uid) || pressed;
   return (

@@ -30,6 +30,8 @@ export interface Player {
   joinedAt: number;
   /** Человечек за покерным столом (id из CHARACTERS). */
   body?: string;
+  /** Убран из игры посреди партии: в игре не участвует, но имя остаётся для истории. */
+  left?: boolean;
 }
 
 export interface Prompt {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { ref, remove, update } from 'firebase/database';
+import { ref, update } from 'firebase/database';
 import { db, errorText, serverNow } from '../firebase';
 import { secondsLeft, useNow, useRoom, useUser, useWakeLock } from '../hooks';
 import {
@@ -34,9 +34,11 @@ import {
   savePlayed,
   resetPlayed,
   quizPickOnTv,
+  kickPlayer,
   type Updates,
 } from '../game';
 import { PokerTv } from './Poker';
+import { Modal } from './PokerHelp';
 import { QuizTv } from './Quiz';
 import { TeleTv } from './Tele';
 import { QUIZ_PACKS, packQuestionCount } from '../quizPacks';
@@ -187,7 +189,7 @@ export default function Tv({ code }: { code: string }) {
       {s.phase === 'scores' && <Scores room={room} />}
       {s.phase === 'end' && <End room={room} onAgain={() => click(resetToLobby)} />}
       {error && <p className="error toast">{error}</p>}
-      <TvFooter room={room} code={code} onSkip={() => click((r) => skipPhase(r, serverNow()))} />
+      <TvFooter room={room} code={code} onSkip={() => click((r) => skipPhase(r, serverNow()))} onKick={(uid) => click((r) => kickPlayer(r, uid))} />
     </div>
   );
 }
@@ -248,7 +250,8 @@ function useTvSounds(room: Room | null | undefined) {
   }, [left, s?.phase]);
 }
 
-export function TvFooter({ room, code, onSkip }: { room: Room; code: string; onSkip: () => void }) {
+export function TvFooter({ room, code, onSkip, onKick }: { room: Room; code: string; onSkip: () => void; onKick?: (uid: string) => void }) {
+  const [players, setPlayers] = useState(false);
   const [muted, setM] = useState(isMuted());
   const [music, setMusic] = useState(isMusicOn());
   const [voice, setVoice] = useState(isVoiceOn());
@@ -266,6 +269,12 @@ export function TvFooter({ room, code, onSkip }: { room: Room; code: string; onS
         </span>
       )}
       <span className="spacer" />
+      {room.state.phase !== 'lobby' && onKick && (
+        <button className="btn ghost" onClick={() => setPlayers(true)} title="Убрать игрока из партии">
+          👥 Игроки
+        </button>
+      )}
+      {players && onKick && <KickModal room={room} onKick={onKick} onClose={() => setPlayers(false)} />}
       {(room.state.deadline > 0 || (room.state.phase === 'poker' && !!room.poker?.toAct)) && (
         <button className="btn ghost" onClick={onSkip} title="Закончить фазу сейчас">
           Дальше ⏭
@@ -314,6 +323,38 @@ export function TvFooter({ room, code, onSkip }: { room: Room; code: string; onS
   );
 }
 
+/** Список игроков: кого-то можно убрать прямо посреди партии. */
+function KickModal({ room, onKick, onClose }: { room: Room; onKick: (uid: string) => void; onClose: () => void }) {
+  const now = useNow(2000);
+  const ids = playerIds(room);
+  return (
+    <Modal title="👥 Игроки" onClose={onClose}>
+      <p className="muted">Убранный игрок выходит из партии: его больше не ждут и ему не раздают. Вернуться он сможет в следующей партии.</p>
+      <div className="kick-list">
+        {ids.map((uid) => {
+          const st = presenceOf(room, uid, now);
+          return (
+            <div key={uid} className="kick-row">
+              <Avatar player={room.players?.[uid]} />
+              <b>{room.players?.[uid]?.name}</b>
+              <span className="muted">{st === 'online' ? '' : st === 'away' ? '💤' : 'не в сети'}</span>
+              <span className="spacer" />
+              <button
+                className="btn ghost small"
+                onClick={() => {
+                  if (confirm(`Убрать игрока ${room.players?.[uid]?.name} из партии?`)) onKick(uid);
+                }}
+              >
+                Убрать
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </Modal>
+  );
+}
+
 // ——— Лобби ———
 
 export function Lobby({
@@ -343,7 +384,7 @@ export function Lobby({
 
   async function kick(uid: string) {
     if (!confirm(`Убрать игрока ${room.players?.[uid]?.name}?`)) return;
-    await remove(ref(db, `rooms/${code}/players/${uid}`));
+    await update(ref(db, `rooms/${code}`), kickPlayer(room, uid) ?? {});
   }
 
   return (

@@ -37,7 +37,7 @@ const TERMS: [string, string][] = [
   ['Ребай', 'Проиграл все фишки — возьми ещё 1000. Можно только первые 24 минуты, потом играем до последнего.'],
 ];
 
-function Modal({ title, onClose, children, tall }: { title: string; onClose: () => void; children: React.ReactNode; tall?: boolean }) {
+export function Modal({ title, onClose, children, tall }: { title: string; onClose: () => void; children: React.ReactNode; tall?: boolean }) {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className={`modal-sheet${tall ? ' tall' : ''}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>

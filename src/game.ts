@@ -45,6 +45,7 @@ const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
 
 export function playerIds(room: Room): string[] {
   return Object.entries(room.players ?? {})
+    .filter(([, p]) => !p.left)
     .sort((a, b) => a[1].joinedAt - b[1].joinedAt)
     .map(([uid]) => uid);
 }
@@ -171,9 +172,17 @@ export function startGame(room: Room, now: number): Updates {
   return startRound(room, 1, now, { scores, ...clear, control: null });
 }
 
-/** «Ещё партию»: игроки остаются, очки и раунды обнуляются. */
+/** «Ещё партию»: игроки остаются, очки и раунды обнуляются. Убранные посреди партии уходят совсем. */
 export function resetToLobby(room: Room): Updates {
+  const gone: Updates = {};
+  for (const [uid, p] of Object.entries(room.players ?? {})) {
+    if (p.left) {
+      gone[`players/${uid}`] = null;
+      gone[`presence/${uid}`] = null;
+    }
+  }
   return {
+    ...gone,
     rounds: null,
     scores: null,
     poker: null,
@@ -196,9 +205,10 @@ export function promptAuthors(rd: RoundData, pid: string): string[] {
   return rd.authors ?? [];
 }
 
-function allAnswered(rd: RoundData): boolean {
+function allAnswered(room: Room, rd: RoundData): boolean {
+  const ids = playerIds(room);
   return Object.keys(rd.prompts).every((pid) =>
-    promptAuthors(rd, pid).every((uid) => rd.answers?.[pid]?.[uid]?.text),
+    promptAuthors(rd, pid).every((uid) => rd.answers?.[pid]?.[uid]?.text || !ids.includes(uid)),
   );
 }
 
@@ -392,7 +402,7 @@ export function nextStep(room: Room, now: number): Updates | null {
 
   switch (state.phase) {
     case 'answer':
-      if (timeUp || allAnswered(rd)) return finishAnswers(room, rd, now);
+      if (timeUp || allAnswered(room, rd)) return finishAnswers(room, rd, now);
       return null;
 
     case 'vote': {
@@ -657,6 +667,20 @@ export function endTele(room: Room): Updates | null {
 /** Firebase не принимает undefined — убираем. */
 function clean<T>(x: T): T {
   return JSON.parse(JSON.stringify(x));
+}
+
+// ——— Убрать игрока ———
+
+/**
+ * В лобби — просто удаляем. Посреди игры — помечаем «ушёл»: игры его больше не ждут и не раздают ему,
+ * а имя остаётся в уже сыгранном (ответы, цепочки, таблица). В следующем лобби он исчезнет совсем.
+ */
+export function kickPlayer(room: Room, uid: string): Updates | null {
+  if (!room.players?.[uid]) return null;
+  const u: Updates = { [`presence/${uid}`]: null, [`pokerAct/${uid}`]: null, [`quizAct/${uid}`]: null, [`teleAct/${uid}`]: null };
+  if (room.state.phase === 'lobby') u[`players/${uid}`] = null;
+  else u[`players/${uid}/left`] = true;
+  return u;
 }
 
 // ——— Возврат игрока после вылета ———

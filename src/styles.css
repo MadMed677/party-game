@@ -1102,3 +1102,23 @@ textarea {
   height: 4vw;
   font-size: 2.6vw;
 }
+
+/* Список игроков в окне «Убрать игрока». */
+.kick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 60vh;
+  overflow: auto;
+}
+.kick-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.04);
+}
+.kick-row .spacer {
+  flex: 1;
+}

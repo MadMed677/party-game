@@ -23,6 +23,9 @@
             },
             "$other": {
               ".validate": false
+            },
+            "left": {
+              ".validate": "newData.isBoolean()"
             }
           }
         },
