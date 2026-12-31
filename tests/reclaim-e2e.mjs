@@ -41,6 +41,10 @@ for (const [i, name] of NAMES.entries()) {
   await p.page.getByText('Ты в игре!').waitFor();
   phones.push(p);
 }
+// Смена человечка в лобби записывается в базу.
+await phones[0].page.getByRole('button', { name: /Сменить человечка/ }).click();
+await phones[0].page.getByRole('button', { name: 'Дед Мороз' }).click();
+const bodyOk = await phones[0].page.getByRole('button', { name: /Сменить человечка/ }).waitFor({ timeout: 5000 }).then(() => true, () => false);
 await phones[0].page.locator('.mode-option', { hasText: 'Викторина' }).click();
 await phones[0].page.locator('.pack-option', { hasText: 'Тестовый пакет' }).click();
 await tv.locator('.pack-option.selected', { hasText: 'Тестовый пакет' }).waitFor({ timeout: 10000 });
@@ -56,6 +60,7 @@ const back = await phone('Рита-2');
 await back.page.goto(`${BASE}#/${code}`);
 const me = back.page.getByRole('button', { name: /Это я — Рита/ });
 const offered = await me.waitFor({ timeout: 10000 }).then(() => true, () => false);
+if (process.env.SHOTS) await back.page.screenshot({ path: `${process.env.SHOTS}/join-form.png`, fullPage: true });
 const others = await back.page.getByRole('button', { name: /Это я — (Паша|Ксюша)/ }).count();
 await me.click();
 const inGame = await back.page.locator('.quiz-phone, .phone-header').first().waitFor({ timeout: 10000 }).then(() => true, () => false);
@@ -66,6 +71,7 @@ await back.page.screenshot({ path: 'tests/screenshots/reclaim-phone.png' }).catc
 console.log('Предложили вернуться:', offered, 'чужих в списке:', others);
 console.log('Вернулась в игру:', inGame, 'имя на телефоне:', header.includes('Рита'));
 console.log('Игроков на табло ТВ:', tvPlayers);
+console.log('Человечек сменился:', bodyOk);
 console.log('Ошибки в консоли:', errors.length ? errors : 'нет');
 await browser.close();
-process.exit(offered && others === 0 && inGame && header.includes('Рита') && tvPlayers === 3 && errors.length === 0 ? 0 : 1);
+process.exit(bodyOk && offered && others === 0 && inGame && header.includes('Рита') && tvPlayers === 3 && errors.length === 0 ? 0 : 1);

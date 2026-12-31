@@ -25,10 +25,12 @@ import { QUIZ_PACKS } from '../quizPacks';
 import { AVATARS, Avatar, Logo, PlayerChip, Timer, plural } from '../components';
 import { go } from '../App';
 import { stableOrder } from './Tv';
+import { CHARACTERS, Character, characterOf } from '../characters';
 import type { GameMode, Room, RoundData } from '../types';
 
 const NAME_KEY = 'party-name';
 const AVATAR_KEY = 'party-avatar';
+const BODY_KEY = 'party-body';
 
 export default function Player({ code }: { code: string }) {
   const { user, error: authError } = useUser();
@@ -105,6 +107,7 @@ export function JoinForm({ room, code, uid }: { room: Room; code: string; uid: s
     if (saved && !taken.has(saved)) return saved;
     return AVATARS.find((a) => !taken.has(a)) ?? AVATARS[0];
   });
+  const [body, setBody] = useState(() => localStorage.getItem(BODY_KEY) ?? CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)].id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const full = Object.keys(room.players ?? {}).length >= MAX_PLAYERS;
@@ -155,7 +158,8 @@ export function JoinForm({ room, code, uid }: { room: Room; code: string; uid: s
     try {
       localStorage.setItem(NAME_KEY, n);
       localStorage.setItem(AVATAR_KEY, avatar);
-      await set(ref(db, `rooms/${code}/players/${uid}`), { name: n, avatar, joinedAt: serverTimestamp() });
+      localStorage.setItem(BODY_KEY, body);
+      await set(ref(db, `rooms/${code}/players/${uid}`), { name: n, avatar, body, joinedAt: serverTimestamp() });
     } catch (err) {
       setError(errorText(err));
       setBusy(false);
@@ -217,6 +221,16 @@ export function JoinForm({ room, code, uid }: { room: Room; code: string; uid: s
             ))}
           </div>
         </div>
+        <div className="field">
+          <span>Кто ты за покерным столом?</span>
+          <div className="character-picker">
+            {CHARACTERS.map((c) => (
+              <button type="button" key={c.id} title={c.title} aria-label={c.title} className={`character-option${c.id === body ? ' selected' : ''}`} onClick={() => setBody(c.id)}>
+                <Character c={c} />
+              </button>
+            ))}
+          </div>
+        </div>
         <button className="btn primary big" disabled={!name.trim() || busy}>
           Играть!
         </button>
@@ -253,6 +267,7 @@ function PhoneLobby({ room, code, uid }: { room: Room; code: string; uid: string
           <PlayerChip key={id} player={room.players?.[id]} />
         ))}
       </div>
+      <BodyPicker room={room} code={code} uid={uid} />
       {isVip ? (
         <>
           <p className="note">Ты VIP — выбери игру и начни, когда все соберутся.</p>
@@ -534,6 +549,33 @@ export function PhoneScores({ room, code, uid }: { room: Room; code: string; uid
         ) : (
           <p className="muted">VIP может запустить ещё партию.</p>
         ))}
+    </div>
+  );
+}
+
+/** Сменить человечка за покерным столом (для тех, кто зашёл до появления персонажей, или если захотелось другого). */
+function BodyPicker({ room, code, uid }: { room: Room; code: string; uid: string }) {
+  const [open, setOpen] = useState(false);
+  const mine = characterOf(room.players?.[uid], uid);
+  async function pick(id: string) {
+    localStorage.setItem(BODY_KEY, id);
+    setOpen(false);
+    await set(ref(db, `rooms/${code}/players/${uid}/body`), id).catch(() => {});
+  }
+  return (
+    <div className="body-picker">
+      <button type="button" className="btn small" onClick={() => setOpen(!open)}>
+        <Character c={mine} className="body-mini" /> {open ? 'Готово' : 'Сменить человечка'}
+      </button>
+      {open && (
+        <div className="character-picker">
+          {CHARACTERS.map((c) => (
+            <button type="button" key={c.id} title={c.title} aria-label={c.title} className={`character-option${c.id === mine.id ? ' selected' : ''}`} onClick={() => pick(c.id)}>
+              <Character c={c} />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -18,6 +18,9 @@
             "joinedAt": {
               ".validate": "newData.isNumber()"
             },
+            "body": {
+              ".validate": "newData.isString() && newData.val().length <= 16"
+            },
             "$other": {
               ".validate": false
             }

@@ -27,6 +27,8 @@ export interface Player {
   name: string;
   avatar: string;
   joinedAt: number;
+  /** Человечек за покерным столом (id из CHARACTERS). */
+  body?: string;
 }
 
 export interface Prompt {

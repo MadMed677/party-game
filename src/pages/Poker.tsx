@@ -25,6 +25,7 @@ import {
 } from '../poker';
 import { sfx } from '../sound';
 import { Avatar, PlayerChip } from '../components';
+import { Character, characterOf } from '../characters';
 import { HelpButtons } from './PokerHelp';
 import type { Room } from '../types';
 
@@ -251,6 +252,7 @@ function TvSeat({ room, p, uid, now, speed, win, style }: { room: Room; p: Poker
         : '';
   return (
     <div className={`seat${turn ? ' turn' : ''}${win ? ' win' : ''}${!s.inHand || s.folded ? ' out' : ''}`} style={style}>
+      <Character c={characterOf(player, uid)} className="seat-person" />
       {s.inHand && (
         <div className="seat-cards">
           {shown ? s.cards.map((c) => <PlayingCard key={c} card={c} size="sm" hl={!!best?.includes(c)} />) : s.folded ? null : <><PlayingCard back size="sm" /><PlayingCard back size="sm" /></>}

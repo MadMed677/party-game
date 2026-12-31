@@ -670,3 +670,58 @@
 .modal-sheet.tall .modal-head h2 {
   font-size: 1.4em;
 }
+
+/* ——— Человечки за столом ——— */
+.seat-person {
+  width: 6.6em;
+  height: auto;
+  margin-bottom: -3.3em; /* туловище уходит за карты и плашку — будто сидит за столом */
+  position: relative;
+  z-index: 0;
+  transform-origin: 50% 100%;
+}
+.seat-cards {
+  position: relative;
+  z-index: 1;
+}
+.seat > .seat-cards + .seat-box,
+.seat > .seat-person + .seat-box {
+  margin-top: -0.4em;
+}
+.seat.turn .seat-person {
+  animation: person-turn 1.1s ease-in-out infinite;
+}
+.seat.turn .seat-person .character-eyes {
+  animation: person-blink 2.4s infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.seat.win .seat-person {
+  animation: person-win 0.5s ease-in-out 4;
+}
+.seat.out .seat-person {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+@keyframes person-turn {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg) translateY(-4%); }
+}
+@keyframes person-win {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-14%); }
+}
+@keyframes person-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat.turn .seat-person,
+  .seat.win .seat-person,
+  .seat.turn .seat-person .character-eyes {
+    animation: none;
+  }
+}
+.seat.turn {
+  z-index: 3;
+}

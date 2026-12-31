@@ -1039,3 +1039,45 @@ textarea {
   gap: 10px;
   justify-content: flex-start;
 }
+
+.character-picker {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+.character-option {
+  padding: 2px 0 0;
+  border: 3px solid transparent;
+  border-radius: 12px;
+  background: var(--soft);
+  overflow: hidden;
+  cursor: pointer;
+  line-height: 0;
+}
+.character-option svg {
+  width: 100%;
+  height: auto;
+}
+.character-option.selected {
+  border-color: #111;
+  background: var(--accent);
+  box-shadow: 3px 3px 0 #111;
+}
+
+.body-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  width: 100%;
+}
+.body-picker .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.body-mini {
+  width: 28px;
+  height: 28px;
+}
