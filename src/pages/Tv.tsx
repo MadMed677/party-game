@@ -167,7 +167,7 @@ export default function Tv({ code }: { code: string }) {
 
   const s = room.state;
   return (
-    <div className="screen tv" onClick={unlockAudio}>
+    <div className={`screen tv${room.state.phase === 'lobby' ? ' tv-scroll' : ''}`} onClick={unlockAudio}>
       {s.phase === 'lobby' && (
         <Lobby room={room} code={code} onStart={() => click((r) => startSelected(r, serverNow()))} onMode={(mode) => act({ mode })} onPack={(quizPack) => act({ quizPack })} />
       )}
