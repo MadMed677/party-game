@@ -41,10 +41,11 @@ for (const [i, name] of NAMES.entries()) {
   await p.page.getByText('Ты в игре!').waitFor();
   phones.push(p);
 }
-// Смена человечка в лобби записывается в базу.
-await phones[0].page.getByRole('button', { name: /Сменить человечка/ }).click();
+// Смена человечка (в окне «Сменить имя и аватарку») записывается в базу.
+await phones[0].page.getByRole('button', { name: /Сменить имя/ }).click();
 await phones[0].page.getByRole('button', { name: 'Дед Мороз' }).click();
-const bodyOk = await phones[0].page.getByRole('button', { name: /Сменить человечка/ }).waitFor({ timeout: 5000 }).then(() => true, () => false);
+await phones[0].page.getByRole('button', { name: 'Сохранить' }).click();
+const bodyOk = await phones[0].page.getByRole('button', { name: /Сменить имя/ }).waitFor({ timeout: 5000 }).then(() => true, () => false);
 await phones[0].page.locator('.mode-option', { hasText: 'Викторина' }).click();
 await phones[0].page.locator('.pack-option', { hasText: 'Тестовый пакет' }).click();
 await tv.locator('.pack-option.selected', { hasText: 'Тестовый пакет' }).waitFor({ timeout: 10000 });
