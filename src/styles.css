@@ -393,7 +393,9 @@ textarea {
   display: flex;
   flex-direction: column;
   height: 100dvh;
-  overflow: hidden;
+  /* Если окно браузера ниже, чем нужно (ноутбук, ТВ с панелью браузера), — прокрутка, а не обрезка. */
+  overflow-x: hidden;
+  overflow-y: auto;
   font-size: clamp(16px, 1.25vw, 28px);
   /* Поля от краёв: браузер телевизора рисует свою панель поверх страницы сверху,
      а многие ТВ обрезают края картинки (overscan). */
