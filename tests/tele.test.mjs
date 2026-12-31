@@ -6,7 +6,8 @@ import { newTele, teleTick, teleSkip, assignee, chainOf, stepsFor, itemOf, kindO
 const apply = (book, writes) => {
   for (const [path, item] of Object.entries(writes)) {
     const [c, s] = path.split('/');
-    (book[c] ??= {})[s] = item;
+    if (item === null) delete book[c]?.[s];
+    else (book[c] ??= {})[s] = item;
   }
   return book;
 };
@@ -126,4 +127,33 @@ test('конец цепочки ждёт «Готово» от всех, кто 
   const mid = { ...t, item: 1, deadline: 1000 };
   assert.equal(teleTick(mid, ctx({}, 10)).state.item, 1);
   assert.equal(teleTick(mid, ctx({}, 2000)).state.item, 2);
+});
+
+test('«Дорисовать»: сданное можно забрать и переделать, пока шаг идёт', () => {
+  const P = ['a', 'b', 'c'];
+  let t = { ...newTele(P, { now: 0, speed: 1 }), step: 1, deadline: 100000 };
+  const book = { c0: { s0: { by: 'a', text: 'x' } }, c1: { s0: { by: 'b', text: 'y' } }, c2: { s0: { by: 'c', text: 'z' } } };
+  const ctx = (acts) => ({ now: 10, speed: 1, online: P, acts, book });
+  const a = chainOf(t, 'a', 1);
+  let r = teleTick(t, ctx({ a: { step: 1, draw: '0,0,1,1' } }));
+  apply(book, r.writes);
+  assert.equal(itemOf(book, a, 1).draw, '0,0,1,1');
+  // забрал на доработку — запись стёрта, шаг ждёт
+  r = teleTick(t, ctx({ a: { step: 1, edit: true } }));
+  assert.equal(r.writes[`c${a}/s1`], null);
+  apply(book, r.writes);
+  assert.equal(itemOf(book, a, 1), undefined);
+  // сдал заново
+  r = teleTick(t, ctx({ a: { step: 1, draw: '1,1,2,2' } }));
+  apply(book, r.writes);
+  assert.equal(itemOf(book, a, 1).draw, '1,1,2,2');
+  // сдал повторно без «Дорисовать» — тоже заменяется
+  r = teleTick(t, ctx({ a: { step: 1, draw: '2,2,3,3' } }));
+  apply(book, r.writes);
+  assert.equal(itemOf(book, a, 1).draw, '2,2,3,3');
+  // чужое забрать нельзя
+  const b = chainOf(t, 'b', 1);
+  book[`c${b}`].s1 = { by: 'b', draw: '' };
+  r = teleTick(t, ctx({ a: { step: 1, edit: true }, c: { step: 1, edit: true } }));
+  assert.equal(r.writes[`c${b}/s1`], undefined);
 });

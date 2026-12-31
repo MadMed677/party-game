@@ -84,6 +84,7 @@ let draws = 0;
 let guesses = 0;
 let likes = 0;
 let readies = 0;
+let redrawn = false;
 let silentSeen = false;
 const start = Date.now();
 const LIMIT = Number(process.env.LIMIT ?? 300) * 1000;
@@ -106,6 +107,18 @@ while (Date.now() - start < LIMIT) {
         await shot('draw', p, 'tele-phone-draw');
         await p.getByRole('button', { name: 'Готово ✅' }).click();
         draws++;
+        // Паша один раз передумал: «Дорисовать», ещё штрих, снова «Готово».
+        if (i === 0 && !redrawn) {
+          const again = p.getByRole('button', { name: /Дорисовать/ });
+          if (await again.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+            await again.click();
+            await p.locator('.drawpad-canvas').waitFor({ timeout: 3000 });
+            await scribble(p, 5);
+            await shot('redraw', p, 'tele-phone-redraw');
+            await p.getByRole('button', { name: 'Готово ✅' }).click();
+            redrawn = true;
+          }
+        }
       } else if (await p.getByText('Придумай фразу').count()) {
         await shot('write', p, 'tele-phone-write');
         await p.getByRole('button', { name: 'Отправить' }).click();
@@ -141,7 +154,7 @@ const over = (await tv.getByText('Испорченный телефон окон
 await tv.waitForTimeout(800);
 await tv.screenshot({ path: `${SHOTS}/tele-tv-over.png` });
 const hits = (await tv.getByText('Хиты вечера').count()) > 0;
-console.log('Фраз:', writes, 'рисунков:', draws, 'догадок:', guesses, 'лайков:', likes, '«Готово»:', readies);
+console.log('Фраз:', writes, 'рисунков:', draws, 'догадок:', guesses, 'лайков:', likes, '«Готово»:', readies, 'дорисовал:', redrawn);
 console.log('Конец игры на ТВ:', over, 'хиты:', hits);
 let back = false;
 if (over) {
@@ -151,4 +164,4 @@ if (over) {
 console.log('Вернулись в лобби:', back);
 console.log('Ошибки в консоли:', errors.length ? errors : 'нет');
 await browser.close();
-process.exit(lobbyFits && over && hits && back && writes >= N && draws > 0 && guesses > 0 && readies >= N && !errors.length ? 0 : 1);
+process.exit(lobbyFits && over && hits && back && writes >= N && draws > 0 && guesses > 0 && readies >= N && redrawn && !errors.length ? 0 : 1);

@@ -48,6 +48,8 @@ export interface TeleItem {
 /** Ход с телефона: teleAct[uid]. */
 export interface TeleAct {
   step: number;
+  /** «Дорисовать»: забрать своё сданное обратно, пока шаг не кончился. */
+  edit?: boolean;
   text?: string;
   draw?: string;
 }
@@ -68,8 +70,8 @@ export interface TeleContext {
 
 export interface TeleTick {
   state: TeleState;
-  /** Новые записи книги: путь `c0/s1` → элемент. */
-  writes: Record<string, TeleItem>;
+  /** Новые записи книги: путь `c0/s1` → элемент (null — стереть: игрок забрал на доработку). */
+  writes: Record<string, TeleItem | null>;
   /** Чьи ходы стереть из teleAct. */
   clear: string[];
 }
@@ -144,7 +146,7 @@ function autoItem(book: TeleBook, c: number, step: number, by: string, rnd: () =
 
 export function teleTick(input: TeleState, ctx: TeleContext, rnd = Math.random): TeleTick {
   let t = input;
-  const writes: Record<string, TeleItem> = {};
+  const writes: Record<string, TeleItem | null> = {};
   const clear = Object.keys(ctx.acts ?? {});
   const timeUp = t.deadline > 0 && ctx.now >= t.deadline;
 
@@ -158,7 +160,17 @@ export function teleTick(input: TeleState, ctx: TeleContext, rnd = Math.random):
     for (const [uid, act] of Object.entries(ctx.acts ?? {})) {
       if (!act || act.step !== t.step) continue;
       const c = chainOf(t, uid, t.step);
-      if (c < 0 || itemOf(book, c, t.step)) continue;
+      if (c < 0) continue;
+      const had = itemOf(book, c, t.step);
+      // Сданное можно забрать и переделать, пока шаг идёт (автоответы — нет).
+      if (had && (had.by !== uid || had.auto)) continue;
+      if (act.edit) {
+        if (had) {
+          writes[itemPath(c, t.step)] = null;
+          delete book[chainKey(c)]?.[stepKey(t.step)];
+        }
+        continue;
+      }
       if (kind === 'text') {
         const text = cleanText(act.text);
         if (text) put(c, t.step, { by: uid, text });

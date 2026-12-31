@@ -135,6 +135,9 @@
             "draw": {
               ".validate": "newData.isString() && newData.val().length <= 100000"
             },
+            "edit": {
+              ".validate": "newData.val() == true"
+            },
             "$other": {
               ".validate": false
             }

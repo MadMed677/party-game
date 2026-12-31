@@ -652,7 +652,7 @@ function teleUpdates(room: Room, res: TeleTick): Updates | null {
   const u: Updates = {};
   if (JSON.stringify(res.state) !== JSON.stringify(normalizeTele(room.tele))) u.tele = clean(res.state);
   if (res.state.deadline !== room.state.deadline) u['state/deadline'] = res.state.deadline;
-  for (const [path, item] of Object.entries(res.writes)) u[`teleBook/${path}`] = clean(item);
+  for (const [path, item] of Object.entries(res.writes)) u[`teleBook/${path}`] = item ? clean(item) : null;
   for (const uid of res.clear) u[`teleAct/${uid}`] = null;
   return Object.keys(u).length ? u : null;
 }

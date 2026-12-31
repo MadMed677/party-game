@@ -390,9 +390,11 @@ function PhonePlay({ room, code, uid, t }: { room: Room; code: string; uid: stri
   const [text, setText] = useState(() => (step === 0 ? randomPrompt() : ''));
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [sent, setSent] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
   const now = useNow(250);
-  const done = sent || !!itemOf(room.teleBook, c, step);
+  const mineIn = itemOf(room.teleBook, c, step);
+  const done = sent || (!!mineIn && !editing);
   const drawData = useMemo(() => encodeDrawing(strokes), [strokes]);
   const tooBig = drawData.length > MAX_DRAW;
 
@@ -402,6 +404,7 @@ function PhonePlay({ room, code, uid, t }: { room: Room; code: string; uid: stri
     if (kind === 'text' && !payload.text) return;
     if (kind === 'draw' && (tooBig || (!auto && !strokes.length))) return;
     setSent(true);
+    setEditing(false);
     try {
       setError('');
       await set(ref(db, `rooms/${code}/teleAct/${uid}`), payload);
@@ -427,6 +430,24 @@ function PhonePlay({ room, code, uid, t }: { room: Room; code: string; uid: stri
           Ждём остальных: готово {ready} из {t.players.length}
         </p>
         {kind === 'draw' && strokes.length > 0 && <Drawing data={drawData} className="tele-mine" />}
+        {mineIn && !mineIn.auto && mineIn.by === uid && (kind === 'text' ? !!text : strokes.length > 0) && (
+          <button
+            type="button"
+            className="btn"
+            onClick={async () => {
+              setEditing(true);
+              setSent(false);
+              try {
+                await set(ref(db, `rooms/${code}/teleAct/${uid}`), { step, edit: true });
+              } catch (e) {
+                setError(errorText(e));
+              }
+            }}
+          >
+            {kind === 'draw' ? '✏️ Дорисовать' : '✏️ Исправить'}
+          </button>
+        )}
+        {error && <p className="error">{error}</p>}
       </div>
     );
   }
