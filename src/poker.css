@@ -232,6 +232,79 @@
   background: var(--accent);
   color: var(--on-accent);
   transform: scale(1.08);
+  animation: seat-glow 1.4s ease-in-out infinite;
+}
+/* Игрок «сидит» за столом: крупная аватарка, наполовину выходит за рамку плашки. */
+.seat-box {
+  padding-left: calc(2.4em + 14px);
+}
+.seat-avatar {
+  position: absolute;
+  left: -0.9em;
+  top: 50%;
+  width: 2.9em;
+  height: 2.9em;
+  margin-top: -1.45em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35em;
+  line-height: 1;
+  background: var(--card);
+  border: 3px solid #111;
+  border-radius: 50%;
+  box-shadow: 3px 3px 0 #111;
+}
+.seat.turn .seat-avatar {
+  animation: seat-bob 0.9s ease-in-out infinite;
+  background: #fff;
+}
+.seat.out .seat-avatar {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+.seat.win .seat-avatar {
+  animation: seat-jump 0.6s ease-in-out 3;
+}
+.seat-think {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  white-space: nowrap;
+  font-weight: 800;
+  font-size: 0.85em;
+  background: #fff;
+  color: #111;
+  border: 3px solid #111;
+  border-radius: 999px;
+  padding: 2px 12px;
+  box-shadow: 3px 3px 0 #111;
+  z-index: 3;
+  animation: think-float 1.6s ease-in-out infinite;
+}
+@keyframes seat-bob {
+  0%, 100% { transform: translateY(0) rotate(-6deg); }
+  50% { transform: translateY(-14%) rotate(6deg); }
+}
+@keyframes seat-jump {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-30%) scale(1.1); }
+}
+@keyframes seat-glow {
+  0%, 100% { box-shadow: 5px 5px 0 #111, 0 0 0 0 rgba(255, 212, 0, 0.7); }
+  50% { box-shadow: 5px 5px 0 #111, 0 0 0 14px rgba(255, 212, 0, 0); }
+}
+@keyframes think-float {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, -6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat.turn .seat-avatar,
+  .seat.turn .seat-box,
+  .seat-think,
+  .seat.win .seat-avatar {
+    animation: none;
+  }
 }
 .seat.win .seat-box {
   background: var(--green);

@@ -256,8 +256,9 @@ function TvSeat({ room, p, uid, now, speed, win, style }: { room: Room; p: Poker
           {shown ? s.cards.map((c) => <PlayingCard key={c} card={c} size="sm" hl={!!best?.includes(c)} />) : s.folded ? null : <><PlayingCard back size="sm" /><PlayingCard back size="sm" /></>}
         </div>
       )}
+      {turn && <span className="seat-think">💭 думает…</span>}
       <div className="seat-box">
-        <Avatar player={player} />
+        <span className="seat-avatar">{player?.avatar ?? '❔'}</span>
         <div className="seat-info">
           <span className="seat-name">{player?.name}</span>
           <span className="seat-stack">{fmt(s.stack)}</span>
