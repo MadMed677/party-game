@@ -1,3 +1,4 @@
+import { unlockAudio } from '../sound';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ref, remove, serverTimestamp, set } from 'firebase/database';
 import { db, errorText, trackPresence } from '../firebase';
@@ -62,7 +63,7 @@ export default function Player({ code }: { code: string }) {
   const s = room.state;
   const score = room.scores?.[uid] ?? 0;
   return (
-    <div className="screen phone">
+    <div className="screen phone" onClick={unlockAudio}>
       <header className="phone-header">
         <Avatar player={me} />
         <span className="phone-name">{me.name}</span>

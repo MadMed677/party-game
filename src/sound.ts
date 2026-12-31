@@ -31,7 +31,35 @@ function tone(freq: number, start: number, dur: number, type: OscillatorType = '
   osc.stop(t + dur + 0.05);
 }
 
+/** Короткий шум — щелчок карты о стол. */
+function snap(start: number, vol = 0.35) {
+  if (!ctx || muted) return;
+  const len = Math.floor(ctx.sampleRate * 0.06);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'highpass';
+  filter.frequency.value = 1200;
+  const gain = ctx.createGain();
+  gain.gain.value = vol;
+  src.connect(filter).connect(gain).connect(ctx.destination);
+  src.start(ctx.currentTime + start);
+}
+
 export const sfx = {
+  /** Карты на столе: n щелчков подряд и аккорд. */
+  cards: (n: number) => {
+    for (let i = 0; i < n; i++) snap(i * 0.22);
+    [659, 880].forEach((f, i) => tone(f, n * 0.22 + i * 0.08, 0.3, 'triangle', 0.12));
+  },
+  /** Смена хода: «динь-дон». */
+  turn: () => {
+    tone(988, 0, 0.35, 'sine', 0.2);
+    tone(740, 0.18, 0.5, 'sine', 0.2);
+  },
   join: () => {
     tone(660, 0, 0.12, 'triangle');
     tone(990, 0.08, 0.18, 'triangle');

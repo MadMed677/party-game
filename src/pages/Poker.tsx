@@ -31,23 +31,33 @@ import type { Room } from '../types';
 
 // ——— Карты ———
 
-export function PlayingCard({ card, back, size = 'md', dim, hl }: { card?: string; back?: boolean; size?: 'xs' | 'sm' | 'md' | 'lg'; dim?: boolean; hl?: boolean }) {
+export function PlayingCard({ card, back, size = 'md', dim, hl, flip }: { card?: string; back?: boolean; size?: 'xs' | 'sm' | 'md' | 'lg'; dim?: boolean; hl?: boolean; flip?: number }) {
   if (back || !card) return <span className={`pcard back ${size}`} />;
   const rank = RANK_LABEL[card[0]] ?? card[0];
   return (
-    <span className={`pcard ${size}${isRed(card) ? ' red' : ''}${dim ? ' dim' : ''}${hl ? ' hl' : ''}`}>
+    <span
+      className={`pcard ${size}${isRed(card) ? ' red' : ''}${dim ? ' dim' : ''}${hl ? ' hl' : ''}${flip !== undefined ? ' flip' : ''}`}
+      style={flip ? { animationDelay: `${flip}s` } : undefined}
+    >
       <b>{rank}</b>
       <i>{SUIT_SYMBOL[card[1]]}</i>
     </span>
   );
 }
 
-function Board({ p, size = 'lg', best }: { p: PokerState; size?: 'sm' | 'md' | 'lg'; best?: string[] }) {
+function Board({ p, size = 'lg', best, flip }: { p: PokerState; size?: 'sm' | 'md' | 'lg'; best?: string[]; flip?: boolean }) {
   return (
     <div className="board">
       {Array.from({ length: 5 }, (_, i) =>
         p.board[i] ? (
-          <PlayingCard key={i} card={p.board[i]} size={size} hl={!!best?.includes(p.board[i])} dim={!!best && !best.includes(p.board[i])} />
+          <PlayingCard
+            key={i}
+            card={p.board[i]}
+            size={size}
+            hl={!!best?.includes(p.board[i])}
+            dim={!!best && !best.includes(p.board[i])}
+            flip={flip ? (i < 3 ? i * 0.22 : 0) : undefined}
+          />
         ) : (
           <span key={i} className={`pcard slot ${size}`} />
         ),
@@ -57,6 +67,7 @@ function Board({ p, size = 'lg', best }: { p: PokerState; size?: 'sm' | 'md' | '
 }
 
 const fmt = (n: number) => n.toLocaleString('ru-RU');
+const STREET_NAMES: Record<string, string> = { flop: '🃏 Флоп!', turn: '🃏 Тёрн!', river: '🃏 Ривер!' };
 const mmss = (ms: number) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -140,8 +151,25 @@ function usePokerSounds(p: PokerState | null) {
     if (first) return;
     if (p.over) sfx.win();
     else if (p.result) p.result.wins.some((w) => w.hand) ? sfx.reveal() : sfx.join();
+    else if (p.street === 'flop') sfx.cards(3);
+    else if (p.street === 'turn' || p.street === 'river') sfx.cards(1);
     else sfx.phase();
   }, [key, p]);
+  // Смена хода — отдельный звук (если в тот же момент не открылись карты).
+  const turnKey = p && !p.result ? `${p.hand}:${p.toAct}` : '';
+  const prevTurn = useRef('');
+  const prevStreet = useRef('');
+  useEffect(() => {
+    const streetKey = p ? `${p.hand}:${p.street}` : '';
+    const streetChanged = streetKey !== prevStreet.current;
+    prevStreet.current = streetKey;
+    if (!turnKey || turnKey === prevTurn.current) return;
+    const first = prevTurn.current === '';
+    prevTurn.current = turnKey;
+    if (first || !p?.toAct) return;
+    if (streetChanged) setTimeout(sfx.turn, 1100);
+    else sfx.turn();
+  }, [turnKey, p]);
   const left = p?.toAct ? secondsLeft(p.deadline, now) : 0;
   useEffect(() => {
     if (left > 0 && left <= 5) sfx.tick();
@@ -188,7 +216,12 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
       <div className="felt-wrap">
         <div className={`felt${n >= 11 ? ' crowded' : n >= 8 ? ' busy' : ''}`}>
           <div className="felt-center">
-            <Board p={p} best={p.result?.wins[0]?.best.length ? p.result.wins[0].best : undefined} />
+            <Board p={p} flip best={p.result?.wins[0]?.best.length ? p.result.wins[0].best : undefined} />
+            {!p.result && STREET_NAMES[p.street] && (
+              <div key={`${p.hand}:${p.street}`} className="street-banner">
+                {STREET_NAMES[p.street]}
+              </div>
+            )}
             <div className="pot">
               Банк <b>{fmt(pot)}</b>
             </div>
@@ -328,7 +361,9 @@ export function PokerPhone({ room, code, uid }: { room: Room; code: string; uid:
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (myTurn) navigator.vibrate?.([120, 60, 120]);
+    if (!myTurn) return;
+    navigator.vibrate?.([120, 60, 120]);
+    sfx.turn();
   }, [myTurn, p?.seq]);
 
   if (!p) return null;
