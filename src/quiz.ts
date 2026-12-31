@@ -6,13 +6,13 @@ import { finalQuestion, type QuizFinal, type QuizTopic } from './quizTypes.ts';
 
 export const QUIZ_MIN_PLAYERS = 2;
 
-/** Длительность этапов, секунды. */
+/** Секунды. Вопрос и финал заканчиваются раньше, как только все ответили. */
 export const QUIZ_TIMES = {
-  question: 25,
+  question: 60,
   reveal: 12,
   roundEnd: 12,
-  bet: 30,
-  final: 35,
+  bet: 45,
+  final: 75,
   finalReveal: 15,
 };
 
