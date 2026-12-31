@@ -175,3 +175,17 @@ test('один человек выбирает не больше двух раз
   assert.equal(r.chooser, 'b');
   assert.equal(r.streak, 1);
 });
+
+test('верный ответ не выдаёт себя длиной', () => {
+  const main = QUIZ_PACKS[0];
+  const qs = [...main.topics.flatMap((t) => t.questions), ...(main.finals ?? []).map((f) => f.question)];
+  let longest = 0;
+  for (const q of qs) {
+    const [right, ...wrong] = q.options.map((o) => o.length);
+    if (right >= Math.max(...wrong)) longest++;
+    // Верный не должен быть заметно длиннее всех остальных.
+    assert.ok(right <= Math.max(...wrong) * 1.3 || right - Math.max(...wrong) < 6, `слишком длинный верный ответ: ${q.id ?? q.q}`);
+  }
+  // При случайной длине самым длинным верный был бы в ~25% случаев.
+  assert.ok(longest / qs.length < 0.35, `верный ответ самый длинный в ${longest} из ${qs.length}`);
+});
