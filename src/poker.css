@@ -725,3 +725,64 @@
 .seat.turn {
   z-index: 3;
 }
+
+/* Место за столом задаёт плашка: всё, что над ней (человечек, карты, «думает…»)
+   и под ней (ставка, статус), вынесено из потока и не сдвигает её к центру стола. */
+.seat {
+  display: block;
+}
+.seat-top {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 0.4em - 14px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  z-index: 0;
+}
+.seat-top .seat-think {
+  bottom: calc(100% - 1.4em);
+}
+.seat-under {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 4px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.seat-under:empty {
+  display: none;
+}
+
+/* Стол занимает всю высоту экрана: плашки сидят на бортике, человечки сверху выглядывают за стол,
+   а карты на столе ужимаются по высоте экрана — на ТВ с невысоким окном браузера ничего не наезжает. */
+.felt-wrap {
+  padding: max(64px, 10vh) 8% 3vh;
+}
+.felt-center {
+  padding-bottom: 7%;
+  gap: 1.2vh;
+}
+.felt-center .pcard.lg {
+  --w: clamp(40px, min(6.2vw, 8.5vh), 120px);
+}
+/* Верхние места: ставка и комбинация — сбоку от плашки, а не над картами на столе. */
+.seat.top .seat-under {
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  align-items: flex-start;
+}
+/* Много игроков — места поменьше. */
+.felt.busy .seat {
+  font-size: 0.85em;
+}
+.felt.crowded .seat {
+  font-size: 0.72em;
+}

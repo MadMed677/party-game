@@ -186,7 +186,7 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
         </button>
       </div>
       <div className="felt-wrap">
-        <div className="felt">
+        <div className={`felt${n >= 11 ? ' crowded' : n >= 8 ? ' busy' : ''}`}>
           <div className="felt-center">
             <Board p={p} best={p.result?.wins[0]?.best.length ? p.result.wins[0].best : undefined} />
             <div className="pot">
@@ -199,8 +199,8 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
           </div>
           {seats.map((uid, i) => {
             const angle = Math.PI / 2 + (2 * Math.PI * i) / n;
-            const x = 50 + 46 * Math.cos(angle);
-            const y = 50 + 43 * Math.sin(angle);
+            const x = 50 + 47 * Math.cos(angle);
+            const y = 50 + 48 * Math.sin(angle);
             return (
               <TvSeat
                 key={uid}
@@ -210,6 +210,7 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
                 now={now}
                 speed={speed}
                 win={winners.has(uid)}
+                top={y < 25}
                 style={{ left: `${x}%`, top: `${y}%` }}
               />
             );
@@ -231,7 +232,7 @@ function ReadyCount({ room, p }: { room: Room; p: PokerState }) {
   );
 }
 
-function TvSeat({ room, p, uid, now, speed, win, style }: { room: Room; p: PokerState; uid: string; now: number; speed: number; win: boolean; style: React.CSSProperties }) {
+function TvSeat({ room, p, uid, now, speed, win, top, style }: { room: Room; p: PokerState; uid: string; now: number; speed: number; win: boolean; top: boolean; style: React.CSSProperties }) {
   const s = p.seats[uid];
   const player = room.players?.[uid];
   const turn = p.toAct === uid;
@@ -251,14 +252,17 @@ function TvSeat({ room, p, uid, now, speed, win, style }: { room: Room; p: Poker
         ? 'олл-ин'
         : '';
   return (
-    <div className={`seat${turn ? ' turn' : ''}${win ? ' win' : ''}${!s.inHand || s.folded ? ' out' : ''}`} style={style}>
-      <Character c={characterOf(player, uid)} className="seat-person" />
-      {s.inHand && (
-        <div className="seat-cards">
-          {shown ? s.cards.map((c) => <PlayingCard key={c} card={c} size="sm" hl={!!best?.includes(c)} />) : s.folded ? null : <><PlayingCard back size="sm" /><PlayingCard back size="sm" /></>}
-        </div>
-      )}
-      {turn && <span className="seat-think">💭 думает…</span>}
+    <div className={`seat${top ? ' top' : ''}${turn ? ' turn' : ''}${win ? ' win' : ''}${!s.inHand || s.folded ? ' out' : ''}`} style={style}>
+      {/* Человечек и карты — над плашкой, но не сдвигают её: место за столом задаёт сама плашка. */}
+      <div className="seat-top">
+        {turn && <span className="seat-think">💭 думает…</span>}
+        <Character c={characterOf(player, uid)} className="seat-person" />
+        {s.inHand && (
+          <div className="seat-cards">
+            {shown ? s.cards.map((c) => <PlayingCard key={c} card={c} size="sm" hl={!!best?.includes(c)} />) : s.folded ? null : <><PlayingCard back size="sm" /><PlayingCard back size="sm" /></>}
+          </div>
+        )}
+      </div>
       <div className="seat-box">
         <span className="seat-avatar">{player?.avatar ?? '❔'}</span>
         <div className="seat-info">
@@ -268,10 +272,12 @@ function TvSeat({ room, p, uid, now, speed, win, style }: { room: Room; p: Poker
         {p.dealer === uid && s.inHand && <span className="dealer">D</span>}
         {s.rebuys > 0 && <span className="rebuys" title="Ребаи">×{s.rebuys + 1}</span>}
       </div>
-      {p.result?.hands[uid] && <span className={`seat-hand${win ? ' win' : ''}`}>{p.result.hands[uid]}</span>}
-      {p.result && p.result.ready.includes(uid) && <span className="seat-ready">✅ готов</span>}
-      {status && !p.result?.hands[uid] && <span className="seat-status">{status}</span>}
-      {s.bet > 0 && <span className="seat-bet">{fmt(s.bet)}</span>}
+      <div className="seat-under">
+        {p.result?.hands[uid] && <span className={`seat-hand${win ? ' win' : ''}`}>{p.result.hands[uid]}</span>}
+        {p.result && p.result.ready.includes(uid) && <span className="seat-ready">✅ готов</span>}
+        {status && !p.result?.hands[uid] && <span className="seat-status">{status}</span>}
+        {s.bet > 0 && <span className="seat-bet">{fmt(s.bet)}</span>}
+      </div>
     </div>
   );
 }

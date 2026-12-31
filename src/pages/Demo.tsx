@@ -9,14 +9,22 @@ import { PokerPhone, PokerTv } from './Poker';
 import { applyAction, newPoker, pokerTick, type PokerState, type TickContext } from '../poker';
 import type { Player, Room } from '../types';
 
-const P: [string, Player][] = [
+const ALL: [string, Player][] = [
   ['u1', { name: 'Паша', avatar: '🎅', joinedAt: 1 }],
   ['u2', { name: 'Ксюша', avatar: '⛄', joinedAt: 2 }],
   ['u3', { name: 'Артём', avatar: '🎄', joinedAt: 3 }],
   ['u4', { name: 'Рита', avatar: '🤶', joinedAt: 4 }],
   ['u5', { name: 'Денис', avatar: '🐲', joinedAt: 5 }],
   ['u6', { name: 'Алина', avatar: '🍊', joinedAt: 6 }],
+  ['u7', { name: 'Лёша', avatar: '🦌', joinedAt: 7 }],
+  ['u8', { name: 'Маша', avatar: '🥗', joinedAt: 8 }],
+  ['u9', { name: 'Оля', avatar: '🐰', joinedAt: 9 }],
+  ['u10', { name: 'Ваня', avatar: '🥂', joinedAt: 10 }],
+  ['u11', { name: 'Катя', avatar: '🐭', joinedAt: 11 }],
+  ['u12', { name: 'Дима', avatar: '🎁', joinedAt: 12 }],
 ];
+/** ?n=5 в адресе (до #) — сколько игроков в демо, по умолчанию 6. */
+const P = ALL.slice(0, Math.min(12, Math.max(2, Number(new URLSearchParams(location.search).get('n')) || 6)));
 
 function fixture(screen: string, deadline: number): Room {
   const players = Object.fromEntries(P);
@@ -61,8 +69,8 @@ function pokerFixture(showdown: boolean): PokerState {
   const ctx = (acts = {}): TickContext => ({ now, speed: 1, players: ids, active: ids, online: ids, acts });
   let p = newPoker(ids, now - 7 * 60_000);
   p.order = ids;
-  [1350, 820, 1000, 2100, 430, 1300].forEach((v, i) => (p.seats[ids[i]].stack = v));
-  p.seats.u5.rebuys = 1;
+  [1350, 820, 1000, 2100, 430, 1300].forEach((v, i) => ids[i] && (p.seats[ids[i]].stack = v));
+  if (p.seats.u5) p.seats.u5.rebuys = 1;
   p = pokerTick(p, ctx()).state!;
   const step = (type: 'fold' | 'check' | 'call' | 'raise', to?: number) => applyAction(p, p.toAct, { type, to }, ctx());
   step('raise', 100);
