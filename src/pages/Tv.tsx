@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { ref, update } from 'firebase/database';
+import { goOffline, goOnline, onValue, ref, update } from 'firebase/database';
 import { db, errorText, serverNow } from '../firebase';
 import { secondsLeft, useNow, useRoom, useUser, useWakeLock } from '../hooks';
 import {
@@ -76,11 +76,50 @@ export default function Tv({ code }: { code: string }) {
 
   // После ошибки записи ждём 3 секунды, а не повторяем несколько раз в секунду.
   const retryAt = useRef(0);
+
+  // Связь с сервером. Браузер ТВ иногда «засыпает» соединение: запись висит без ответа, игра у всех стоит.
+  // Запись не дольше 8 секунд, потом переподключаемся; нет связи 25 секунд — перезагружаем страницу.
+  function write(updates: Updates): Promise<void> {
+    return Promise.race([
+      update(ref(db, `rooms/${code}`), updates),
+      new Promise<void>((_, reject) =>
+        setTimeout(() => {
+          goOffline(db);
+          goOnline(db);
+          reject(new Error('Нет связи с сервером — переподключаемся…'));
+        }, 8000),
+      ),
+    ]);
+  }
+  useEffect(() => {
+    let lostAt = 0;
+    let kicked = false;
+    let wasConnected = false;
+    const off = onValue(ref(db, '.info/connected'), (snap) => {
+      if (snap.val() === true) {
+        wasConnected = true;
+        lostAt = 0;
+        kicked = false;
+      } else if (wasConnected) lostAt = Date.now();
+    });
+    const timer = setInterval(() => {
+      if (lostAt && Date.now() - lostAt > 25000 && navigator.onLine) location.reload();
+      else if (lostAt && Date.now() - lostAt > 10000 && !kicked) {
+        kicked = true;
+        goOffline(db);
+        goOnline(db);
+      }
+    }, 5000);
+    return () => {
+      off();
+      clearInterval(timer);
+    };
+  }, []);
   async function apply(updates: Updates | null) {
     if (!updates || busy.current || Date.now() < retryAt.current) return;
     busy.current = true;
     try {
-      await update(ref(db, `rooms/${code}`), updates);
+      await write(updates);
       setError('');
     } catch (e) {
       console.error('Ведущий не смог записать ход игры', e, updates);
@@ -108,7 +147,7 @@ export default function Tv({ code }: { code: string }) {
     if (!updates) return;
     busy.current = true;
     try {
-      await update(ref(db, `rooms/${code}`), updates);
+      await write(updates);
       setError('');
     } catch (e) {
       setError(errorText(e));
@@ -121,7 +160,7 @@ export default function Tv({ code }: { code: string }) {
   async function act(updates: Updates | null) {
     if (!updates) return;
     try {
-      await update(ref(db, `rooms/${code}`), updates);
+      await write(updates);
       setError('');
     } catch (e) {
       setError(errorText(e));
