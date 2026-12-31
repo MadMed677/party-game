@@ -8,15 +8,15 @@ export const TELE_MAX_STEPS = 7;
 
 /** Длительность этапов, секунды. */
 export const TELE_TIMES = {
-  write: 60,
-  draw: 90,
-  guess: 45,
+  write: 120,
+  draw: 240,
+  guess: 100,
   /** Показ одной фразы на ТВ. */
-  showText: 4.5,
+  showText: 7,
   /** Показ одного рисунка. */
-  showDraw: 5.5,
+  showDraw: 9,
   /** Вся цепочка целиком в конце. */
-  chainEnd: 9,
+  chainEnd: 15,
 };
 
 export type TeleStage = 'play' | 'reveal' | 'over';

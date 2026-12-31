@@ -13,15 +13,17 @@ export const REGULAR_ROUNDS = 2;
 export const FINAL_ROUND = REGULAR_ROUNDS + 1;
 export const FINAL_VOTES = 3;
 
-/** Длительность фаз, секунды. */
+/** Длительность фаз, секунды. Ответы и голосование заканчиваются раньше, как только все готовы. */
 export const TIMES = {
-  answer: 150,
-  finalAnswer: 120,
-  vote: 25,
-  finalVote: 35,
-  reveal: 8,
-  finalReveal: 14,
-  scores: 9,
+  answer: 300,
+  finalAnswer: 240,
+  vote: 50,
+  /** Финал: минимум, плюс время на чтение каждого ответа (их столько, сколько игроков). */
+  finalVote: 60,
+  finalVotePerAnswer: 10,
+  reveal: 14,
+  finalReveal: 25,
+  scores: 15,
 };
 
 /** Очки: за все голоса в дуэли (делятся пропорционально), бонус за единогласие, за голос в финале. */
@@ -287,7 +289,7 @@ function finishAnswers(room: Room, rd: RoundData, now: number): Updates {
   if (isFinal(state)) {
     return {
       ...updates,
-      state: { ...state, phase: 'vote', pid: 'final', duel: 0, deadline: secs(room, TIMES.finalVote, now) },
+      state: { ...state, phase: 'vote', pid: 'final', duel: 0, deadline: secs(room, Math.max(TIMES.finalVote, 30 + TIMES.finalVotePerAnswer * Object.keys(answers.final ?? {}).length), now) },
     };
   }
   return { ...updates, ...gotoDuel(room, filled, 0, now) };
