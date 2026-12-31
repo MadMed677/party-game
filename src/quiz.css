@@ -2,8 +2,14 @@
 .mode-picker {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
+.mode-option b {
+  font-size: 1em;
+  hyphens: auto;
+  overflow-wrap: break-word;
+  max-width: 100%;
+}
 .mode-picker.phone {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
 }
 .mode-picker.phone .mode-option b {

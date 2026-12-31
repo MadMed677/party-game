@@ -1081,3 +1081,24 @@ textarea {
   width: 28px;
   height: 28px;
 }
+
+/* Много игроков в лобби: карточки компактнее, чтобы выбор игры влезал на экран. */
+.player-grid.busy .player-slot,
+.player-grid.crowded .player-slot {
+  padding: 0.6vw 0.3vw;
+  gap: 2px;
+}
+.player-grid.busy .player-slot .avatar.lg {
+  width: 4.6vw;
+  height: 4.6vw;
+  font-size: 3vw;
+}
+.player-grid.crowded {
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.7vw;
+}
+.player-grid.crowded .player-slot .avatar.lg {
+  width: 4vw;
+  height: 4vw;
+  font-size: 2.6vw;
+}

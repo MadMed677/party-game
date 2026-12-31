@@ -29,6 +29,7 @@ import {
   startSelected,
   endPoker,
   endQuiz,
+  endTele,
   loadPlayed,
   savePlayed,
   resetPlayed,
@@ -37,6 +38,7 @@ import {
 } from '../game';
 import { PokerTv } from './Poker';
 import { QuizTv } from './Quiz';
+import { TeleTv } from './Tele';
 import { QUIZ_PACKS, packQuestionCount } from '../quizPacks';
 import { isMuted, setMuted, sfx, unlockAudio } from '../sound';
 import { isMusicOn, setMusicMood, setMusicOn } from '../music';
@@ -176,6 +178,7 @@ export default function Tv({ code }: { code: string }) {
           onPick={(t, i) => act(quizPickOnTv(room, t, i, serverNow()))}
         />
       )}
+      {s.phase === 'tele' && <TeleTv room={room} onEnd={() => click(endTele)} onAgain={() => click(resetToLobby)} />}
       {s.phase === 'answer' && <AnswerPhase room={room} />}
       {(s.phase === 'vote' || s.phase === 'reveal') && !isFinal(s) && (
         <DuelView key={s.rk + s.pid} room={room} reveal={s.phase === 'reveal'} />
@@ -359,7 +362,7 @@ export function Lobby({
         <h2>
           Игроки {ids.length}/{MAX_PLAYERS}
         </h2>
-        <div className="player-grid">
+        <div className={`player-grid${ids.length > 10 ? ' crowded' : ids.length > 5 ? ' busy' : ''}`}>
           {Array.from({ length: Math.max(ids.length, MIN_PLAYERS) }, (_, i) => {
             const uid = ids[i];
             const p = uid ? room.players?.[uid] : undefined;

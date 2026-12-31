@@ -1,10 +1,11 @@
 import type { PokerAct, PokerState } from './poker';
 import type { QuizAct, QuizState } from './quiz';
+import type { TeleAct, TeleBook, TeleState } from './tele';
 
-export type Phase = 'lobby' | 'answer' | 'vote' | 'reveal' | 'scores' | 'end' | 'poker' | 'quiz';
+export type Phase = 'lobby' | 'answer' | 'vote' | 'reveal' | 'scores' | 'end' | 'poker' | 'quiz' | 'tele';
 
 /** Какая игра выбрана в лобби. */
-export type GameMode = 'quip' | 'poker' | 'quiz';
+export type GameMode = 'quip' | 'poker' | 'quiz' | 'tele';
 
 /** Состояние игры. Пишет только ТВ (ведущий). */
 export interface GameState {
@@ -98,6 +99,14 @@ export interface Room {
   quiz?: QuizState;
   /** Викторина: ходы игроков, quizAct[uid]. */
   quizAct?: Record<string, QuizAct>;
+  /** Испорченный телефон: шаг и показ. Пишет только ТВ. */
+  tele?: TeleState;
+  /** Испорченный телефон: фразы и рисунки, teleBook.c0.s1. Пишет только ТВ. */
+  teleBook?: TeleBook;
+  /** Испорченный телефон: ход игрока, teleAct[uid]. */
+  teleAct?: Record<string, TeleAct>;
+  /** Испорченный телефон: «смешно!» teleLike[c0s1][uid] = true. */
+  teleLike?: Record<string, Record<string, boolean>>;
   /** Вернуться в игру с нового входа: reclaim[новый uid] = { from: старый uid }. ТВ переносит всё и стирает запрос. */
   reclaim?: Record<string, { from: string }>;
   /** Выбранный пакет вопросов викторины. */

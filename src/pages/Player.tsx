@@ -21,6 +21,7 @@ import {
 } from '../game';
 import { PokerPhone } from './Poker';
 import { QuizPhone } from './Quiz';
+import { TelePhone } from './Tele';
 import { QUIZ_PACKS } from '../quizPacks';
 import { AVATARS, Avatar, Logo, PlayerChip, Timer, plural } from '../components';
 import { go } from '../App';
@@ -46,7 +47,7 @@ export default function Player({ code }: { code: string }) {
   }, [joined, code, uid]);
 
   // Телефон вибрирует при смене фазы — можно не смотреть в экран.
-  const phaseKey = room ? `${room.state.phase}:${room.state.round}:${room.state.duel}:${room.quiz?.stage ?? ''}:${room.quiz?.seq ?? ''}` : '';
+  const phaseKey = room ? `${room.state.phase}:${room.state.round}:${room.state.duel}:${room.quiz?.stage ?? ''}:${room.quiz?.seq ?? ''}:${room.tele?.stage ?? ''}:${room.tele?.step ?? ''}` : '';
   const prevKey = useRef(phaseKey);
   useEffect(() => {
     if (prevKey.current && phaseKey !== prevKey.current && joined) navigator.vibrate?.(80);
@@ -66,8 +67,8 @@ export default function Player({ code }: { code: string }) {
         <Avatar player={me} />
         <span className="phone-name">{me.name}</span>
         <span className="spacer" />
-        {s.phase !== 'lobby' && s.phase !== 'poker' && <span className="phone-score">{s.phase === 'quiz' ? (room.quiz?.scores?.[uid] ?? 0) : score} оч.</span>}
-        {s.deadline > 0 && (s.phase !== 'poker' || room.poker?.toAct === uid) && <Timer deadline={s.deadline} />}
+        {s.phase !== 'lobby' && s.phase !== 'poker' && s.phase !== 'tele' && <span className="phone-score">{s.phase === 'quiz' ? (room.quiz?.scores?.[uid] ?? 0) : score} оч.</span>}
+        {s.deadline > 0 && (s.phase !== 'poker' || room.poker?.toAct === uid) && (s.phase !== 'tele' || room.tele?.stage === 'play') && <Timer deadline={s.deadline} />}
       </header>
       <main className="phone-main">
         {s.phase === 'lobby' && <PhoneLobby room={room} code={code} uid={uid} />}
@@ -77,6 +78,7 @@ export default function Player({ code }: { code: string }) {
         {s.phase === 'reveal' && <PhoneReveal room={room} uid={uid} />}
         {(s.phase === 'scores' || s.phase === 'end') && <PhoneScores room={room} code={code} uid={uid} />}
         {s.phase === 'poker' && <PokerPhone room={room} code={code} uid={uid} />}
+        {s.phase === 'tele' && <TelePhone room={room} code={code} uid={uid} />}
         {s.phase === 'quiz' && <QuizPhone key={s.game} room={room} code={code} uid={uid} />}
       </main>
     </div>

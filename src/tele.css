@@ -1,0 +1,360 @@
+/* «Испорченный телефон с рисунками» */
+
+.drawing {
+  position: relative;
+  aspect-ratio: 1;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+.drawing svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.drawing-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 10%;
+  color: #777;
+  font-weight: 700;
+}
+
+/* Рисовалка на телефоне */
+.drawpad {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.drawpad-canvas {
+  width: min(100%, 52dvh);
+  aspect-ratio: 1;
+  align-self: center;
+  background: #fff;
+  border-radius: 14px;
+  touch-action: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+}
+.drawpad-colors {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 5px;
+}
+.drawpad-color {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 0, 0, 0.25);
+  font-size: 0.8rem;
+  padding: 0;
+  cursor: pointer;
+}
+.drawpad-color.selected {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.drawpad-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.drawpad-brush {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 2px solid var(--card-border);
+  background: var(--card);
+  cursor: pointer;
+}
+.drawpad-brush.selected {
+  border-color: var(--accent);
+}
+.drawpad-brush span {
+  border-radius: 50%;
+  display: block;
+}
+
+.tele-phone {
+  gap: 10px;
+}
+.tele-phone textarea,
+.tele-phone input {
+  width: 100%;
+}
+.tele-task {
+  font-size: 1.15rem;
+  margin: 0;
+  text-align: center;
+}
+.tele-task b {
+  color: var(--accent);
+}
+.tele-guess,
+.tele-mine {
+  width: min(100%, 46dvh);
+}
+.tele-phone-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+.tele-phone-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tele-phone-row .tele-item {
+  flex: 1;
+  min-width: 0;
+}
+.tele-phone-row .tele-item .drawing {
+  width: 60%;
+}
+.tele-like {
+  font-size: 1.4rem;
+  min-width: 64px;
+}
+.tele-like.on {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+
+/* Карточка элемента цепочки */
+.tele-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4em;
+  min-width: 0;
+}
+.tele-item-by {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  font-size: 0.85em;
+  color: var(--muted);
+  max-width: 100%;
+}
+.tele-item-by span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tele-text {
+  background: var(--prompt-bg);
+  color: var(--prompt-text);
+  border-radius: 16px;
+  padding: 0.6em 0.9em;
+  font-weight: 800;
+  text-align: center;
+  box-shadow: var(--prompt-shadow);
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.tele-likes {
+  position: absolute;
+  top: 1.6em;
+  right: -0.3em;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 999px;
+  padding: 0.1em 0.5em;
+  font-weight: 800;
+  font-size: 0.9em;
+  animation: tele-pop 0.3s ease-out;
+}
+.tele-item.lg .tele-text {
+  font-size: 3em;
+  padding: 0.7em 1.2em;
+}
+.tele-item.lg .drawing {
+  width: auto;
+  height: min(58vh, 46vw);
+}
+.tele-item.lg .tele-item-by {
+  font-size: 1.3em;
+}
+.tele-item.sm .tele-text {
+  font-size: 0.95em;
+}
+.tele-item.pending {
+  opacity: 0.4;
+}
+
+/* ТВ */
+.tele-tv {
+  align-items: stretch;
+  gap: 1vh;
+}
+.tele-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tele-play {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 1.5vh;
+}
+.tele-play h1 {
+  font-size: 3.2em;
+}
+.tele-hint {
+  margin: 0;
+  text-align: center;
+}
+.tele-players {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.8em;
+  max-width: 70em;
+  margin: 2vh 0;
+}
+.tele-player {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.5em 0.9em;
+  border-radius: 999px;
+  background: var(--card);
+  border: var(--border-w) solid var(--card-border);
+  transition: background 0.3s, transform 0.3s;
+}
+.tele-player.done {
+  background: color-mix(in srgb, var(--green) 30%, transparent);
+  transform: scale(1.04);
+}
+.tele-player.away {
+  opacity: 0.5;
+}
+.tele-reveal {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.2vh;
+}
+.tele-chain-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  margin: 0;
+}
+.tele-current {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: tele-in 0.45s ease-out;
+}
+.tele-strip {
+  display: flex;
+  gap: 1em;
+  justify-content: center;
+  align-items: flex-start;
+  font-size: 0.8em;
+}
+.tele-strip .tele-item {
+  width: 9em;
+}
+.tele-strip .tele-item-by {
+  display: none;
+}
+.tele-strip.all {
+  display: grid;
+  gap: 1.2em;
+  width: 100%;
+  font-size: 0.9em;
+  align-items: start;
+}
+.tele-strip.all .tele-item {
+  width: auto;
+}
+.tele-strip.all .tele-item-by {
+  display: flex;
+}
+.tele-was {
+  font-size: 1.6em;
+  font-weight: 800;
+  text-align: center;
+}
+.tele-was b {
+  color: var(--accent);
+  margin: 0 0.4em;
+}
+.tele-over {
+  gap: 2vh;
+}
+
+@keyframes tele-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85) translateY(20px);
+  }
+}
+@keyframes tele-pop {
+  from {
+    transform: scale(0.3);
+  }
+}
+.tele-field {
+  width: 100%;
+}
+.tele-field input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.tele-stars {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.tele-stars > div {
+  display: flex;
+  gap: 0.5em;
+}
+.tele-stars .avatar.lg {
+  animation: wobble 2s ease-in-out infinite;
+}
+.tele-stars h1 {
+  font-size: 2.2em;
+  text-align: center;
+}
+.tele-over h2 {
+  margin: 0;
+}
+.tele-over .tele-strip.all {
+  justify-content: center;
+  width: auto;
+}
+.tele-over .tele-strip.all .drawing {
+  max-height: 36vh;
+  width: auto;
+}
+.tele-strip.all.chain {
+  align-content: start;
+  row-gap: 2.5vh;
+}
+.tele-strip.all.chain .drawing {
+  width: min(100%, 24vh);
+}
+.tele-strip.all.chain .tele-text {
+  font-size: 1.3em;
+}

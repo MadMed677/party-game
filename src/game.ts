@@ -1,12 +1,13 @@
 // Логика ведущего. Её выполняет только вкладка ТВ: функции получают текущее состояние комнаты
 // и возвращают изменения для одного атомарного update() в Realtime Database.
 import { POKER_MIN_PLAYERS, finishPoker, newPoker, normalizePoker, pokerTick } from './poker.ts';
+import { TELE_MIN_PLAYERS, finishTele, newTele, normalizeTele, teleSkip, teleTick, type TeleTick } from './tele.ts';
 import { QUIZ_MIN_PLAYERS, finishQuiz, newQuiz, normalizeQuiz, pickCell, quizSkip, quizTick } from './quiz.ts';
 import { AUTO_ANSWERS, CUSTOM_PROMPTS, FINAL_PROMPTS, PROMPTS } from './prompts.ts';
 import type { DuelResult, FinalResult, GameMode, GameState, Prompt, Room, RoundData } from './types.ts';
 
 export const MIN_PLAYERS = 3;
-export const MAX_PLAYERS = 10;
+export const MAX_PLAYERS = 12;
 export const ANSWER_MAX = 80;
 export const REGULAR_ROUNDS = 2;
 export const FINAL_ROUND = REGULAR_ROUNDS + 1;
@@ -179,6 +180,10 @@ export function resetToLobby(room: Room): Updates {
     pokerAct: null,
     quiz: null,
     quizAct: null,
+    tele: null,
+    teleBook: null,
+    teleAct: null,
+    teleLike: null,
     control: null,
     state: { ...initialState(), game: (room.state.game ?? 1) + 1 },
   };
@@ -374,6 +379,11 @@ export function nextStep(room: Room, now: number): Updates | null {
       if (control) return { control: null };
       return quizStep(room, now);
     }
+    case 'tele': {
+      if (control?.action === 'again' && room.tele?.stage === 'over') return resetToLobby(room);
+      if (control) return { control: null };
+      return teleStep(room, now);
+    }
   }
 
   if (control) return { control: null };
@@ -423,6 +433,10 @@ export function skipPhase(room: Room, now: number): Updates | null {
     return pokerStep({ ...room, poker: { ...room.poker, deadline: room.poker.toAct ? -1 : now } }, now);
   }
   if (room.state.deadline <= 0) return null;
+  if (room.state.phase === 'tele') {
+    const t = normalizeTele(room.tele);
+    return t ? teleUpdates(room, teleSkip(t, teleCtx(room, now))) : null;
+  }
   if (room.state.phase === 'quiz') {
     const q = normalizeQuiz(room.quiz);
     return q ? quizUpdates(room, quizSkip(q, quizCtx(room, now)).state) : null;
@@ -469,6 +483,7 @@ export const MODES: { id: GameMode; title: string; emoji: string; min: number; a
   { id: 'quip', title: 'Мордой в оливье', emoji: '🥗', min: MIN_PLAYERS, about: 'Смешные ответы и голосование' },
   { id: 'poker', title: 'Покер', emoji: '🃏', min: POKER_MIN_PLAYERS, about: 'Техасский холдем на фишки' },
   { id: 'quiz', title: 'Викторина', emoji: '🧠', min: QUIZ_MIN_PLAYERS, about: 'Табло тем и стоимостей' },
+  { id: 'tele', title: 'Испорченный телефон', emoji: '🎨', min: TELE_MIN_PLAYERS, about: 'Рисуем и угадываем по цепочке' },
 ];
 
 export const modeOf = (room: Room): GameMode => room.mode ?? 'quip';
@@ -478,6 +493,7 @@ export function startSelected(room: Room, now: number): Updates {
   const mode = modeOf(room);
   if (mode === 'poker') return startPoker(room, now);
   if (mode === 'quiz') return startQuiz(room, now);
+  if (mode === 'tele') return startTele(room, now);
   return startGame(room, now);
 }
 
@@ -594,6 +610,48 @@ export function quizPickOnTv(room: Room, t: number, i: number, now: number): Upd
 export function endQuiz(room: Room): Updates | null {
   const q = normalizeQuiz(room.quiz);
   return q ? quizUpdates(room, finishQuiz(q)) : null;
+}
+
+// ——— Испорченный телефон ———
+
+export function startTele(room: Room, now: number): Updates {
+  const players = activeIds(room, now);
+  const tele = newTele(players, { now, speed: room.speed ?? 1 });
+  return clean({
+    mode: 'tele',
+    tele,
+    teleBook: null,
+    teleAct: null,
+    teleLike: null,
+    control: null,
+    rounds: null,
+    scores: null,
+    state: { ...room.state, phase: 'tele', round: 0, rk: '', pid: '', duel: 0, deadline: tele.deadline },
+  });
+}
+
+function teleCtx(room: Room, now: number) {
+  return { now, speed: room.speed ?? 1, online: onlineIds(room), acts: room.teleAct ?? {}, book: room.teleBook ?? {} };
+}
+
+function teleUpdates(room: Room, res: TeleTick): Updates | null {
+  const u: Updates = {};
+  if (JSON.stringify(res.state) !== JSON.stringify(normalizeTele(room.tele))) u.tele = clean(res.state);
+  if (res.state.deadline !== room.state.deadline) u['state/deadline'] = res.state.deadline;
+  for (const [path, item] of Object.entries(res.writes)) u[`teleBook/${path}`] = clean(item);
+  for (const uid of res.clear) u[`teleAct/${uid}`] = null;
+  return Object.keys(u).length ? u : null;
+}
+
+export function teleStep(room: Room, now: number): Updates | null {
+  const t = normalizeTele(room.tele);
+  if (!t) return { state: initialState() };
+  return teleUpdates(room, teleTick(t, teleCtx(room, now)));
+}
+
+export function endTele(room: Room): Updates | null {
+  const t = normalizeTele(room.tele);
+  return t ? { tele: clean(finishTele(t)), 'state/deadline': 0, teleAct: null } : null;
 }
 
 /** Firebase не принимает undefined — убираем. */

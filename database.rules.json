@@ -34,7 +34,7 @@
         },
         "control": {
           ".write": "auth != null && data.parent().child('players').child(auth.uid).exists()",
-          ".validate": "newData.child('by').val() == auth.uid && (newData.child('action').val() == 'start' || newData.child('action').val() == 'again' || newData.child('action').val() == 'mode') && (!newData.child('mode').exists() || newData.child('mode').val() == 'quip' || newData.child('mode').val() == 'poker' || newData.child('mode').val() == 'quiz') && (!newData.child('pack').exists() || (newData.child('pack').isString() && newData.child('pack').val().length <= 20))"
+          ".validate": "newData.child('by').val() == auth.uid && (newData.child('action').val() == 'start' || newData.child('action').val() == 'again' || newData.child('action').val() == 'mode') && (!newData.child('mode').exists() || newData.child('mode').val() == 'quip' || newData.child('mode').val() == 'poker' || newData.child('mode').val() == 'quiz' || newData.child('mode').val() == 'tele') && (!newData.child('pack').exists() || (newData.child('pack').isString() && newData.child('pack').val().length <= 20))"
         },
         "rounds": {
           "$rk": {
@@ -116,6 +116,32 @@
             },
             "$other": {
               ".validate": false
+            }
+          }
+        },
+        "teleAct": {
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid && root.child('rooms').child($code).child('players').child(auth.uid).exists() && root.child('rooms').child($code).child('state/phase').val() == 'tele'",
+            ".validate": "newData.hasChildren(['step'])",
+            "step": {
+              ".validate": "newData.isNumber()"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length <= 80"
+            },
+            "draw": {
+              ".validate": "newData.isString() && newData.val().length <= 100000"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "teleLike": {
+          "$key": {
+            "$uid": {
+              ".write": "auth != null && auth.uid == $uid && root.child('rooms').child($code).child('players').child(auth.uid).exists() && root.child('rooms').child($code).child('state/phase').val() == 'tele' && $key.matches(/^c[0-9]+s[0-9]+$/)",
+              ".validate": "newData.val() == true"
             }
           }
         }
