@@ -16,7 +16,7 @@ export const TELE_TIMES = {
   /** Показ одного рисунка. */
   showDraw: 9,
   /** Вся цепочка целиком в конце: ждём, пока все нажмут «Готово». Это — запас на случай, если кто-то завис. */
-  chainEnd: 240,
+  chainEnd: 120,
 };
 
 export type TeleStage = 'play' | 'reveal' | 'over';
