@@ -12,6 +12,7 @@ import {
   isFinal,
   leaderboard,
   nextStep,
+  applyReclaims,
   activeIds,
   isAuto,
   presenceOf,
@@ -127,7 +128,7 @@ export default function Tv({ code }: { code: string }) {
     if (!isHost) return;
     const id = setInterval(() => {
       const r = roomRef.current;
-      if (r) apply(nextStep(r, serverNow()));
+      if (r) apply(applyReclaims(r, serverNow()) ?? nextStep(r, serverNow()));
     }, 300);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps

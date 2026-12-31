@@ -17,6 +17,7 @@ import {
   MODES,
   modeOf,
   minPlayers,
+  reclaimable,
 } from '../game';
 import { PokerPhone } from './Poker';
 import { QuizPhone } from './Quiz';
@@ -107,6 +108,43 @@ export function JoinForm({ room, code, uid }: { room: Room; code: string; uid: s
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const full = Object.keys(room.players ?? {}).length >= MAX_PLAYERS;
+  const now = useNow(2000);
+  const lost = reclaimable(room, now);
+  const [claiming, setClaiming] = useState('');
+  const claimedAt = useRef(0);
+  // ТВ отклонил запрос (игрок снова в сети или уже вернулся) — снимаем ожидание.
+  const pending = !!room.reclaim?.[uid];
+  useEffect(() => {
+    if (claiming && !pending && now - claimedAt.current > 4000) {
+      setClaiming('');
+      setError('Не получилось вернуться — возможно, этот игрок снова в сети.');
+    }
+  }, [claiming, pending, now]);
+
+  async function reclaim(from: string) {
+    claimedAt.current = Date.now();
+    setClaiming(from);
+    setError('');
+    try {
+      const p = room.players?.[from];
+      if (p) {
+        localStorage.setItem(NAME_KEY, p.name);
+        localStorage.setItem(AVATAR_KEY, p.avatar);
+      }
+      await set(ref(db, `rooms/${code}/reclaim/${uid}`), { from });
+    } catch (err) {
+      setError(errorText(err));
+      setClaiming('');
+    }
+  }
+
+  if (claiming)
+    return (
+      <Message
+        title="Возвращаем тебя в игру…"
+        text={`${room.players?.[claiming]?.name ?? ''}, телевизор переносит твои очки и место — пара секунд.`}
+      />
+    );
 
   async function join(e: React.FormEvent) {
     e.preventDefault();
@@ -124,13 +162,38 @@ export function JoinForm({ room, code, uid }: { room: Room; code: string; uid: s
     }
   }
 
-  if (full) return <Message title="Комната заполнена" text={`В игре уже ${MAX_PLAYERS} человек.`} />;
+  const comeback =
+    lost.length > 0 ? (
+      <div className="field reclaim">
+        <span>Вылетел(а) из игры? Нажми на себя:</span>
+        <div className="reclaim-list">
+          {lost.map((u) => (
+            <button type="button" key={u} className="btn" onClick={() => reclaim(u)}>
+              <Avatar player={room.players?.[u]} /> Это я — {room.players?.[u]?.name}
+            </button>
+          ))}
+        </div>
+      </div>
+    ) : null;
+
+  if (full && !comeback) return <Message title="Комната заполнена" text={`В игре уже ${MAX_PLAYERS} человек.`} />;
+  if (full)
+    return (
+      <div className="screen phone">
+        <div className="join-form">
+          <Logo small />
+          {comeback}
+          {error && <p className="error">{error}</p>}
+        </div>
+      </div>
+    );
 
   return (
     <div className="screen phone">
       <form className="join-form" onSubmit={join}>
         <Logo small />
         <p className="muted">Комната {code}</p>
+        {comeback}
         {room.state.phase === 'poker' && <p className="note">Идёт покер — пока открыты ребаи, сядешь за стол со следующей раздачи.</p>}
         {room.state.phase === 'quiz' && <p className="note">Идёт викторина — подключишься сразу, с нуля очков.</p>}
         {room.state.phase !== 'lobby' && room.state.phase !== 'poker' && room.state.phase !== 'quiz' && <p className="note">Игра уже идёт — ты сможешь голосовать, а задания получишь со следующего раунда.</p>}

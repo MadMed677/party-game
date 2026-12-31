@@ -1,9 +1,9 @@
 // Логика ведущего. Её выполняет только вкладка ТВ: функции получают текущее состояние комнаты
 // и возвращают изменения для одного атомарного update() в Realtime Database.
-import { POKER_MIN_PLAYERS, finishPoker, newPoker, normalizePoker, pokerTick } from './poker';
-import { QUIZ_MIN_PLAYERS, finishQuiz, newQuiz, normalizeQuiz, pickCell, quizSkip, quizTick } from './quiz';
-import { AUTO_ANSWERS, CUSTOM_PROMPTS, FINAL_PROMPTS, PROMPTS } from './prompts';
-import type { DuelResult, FinalResult, GameMode, GameState, Prompt, Room, RoundData } from './types';
+import { POKER_MIN_PLAYERS, finishPoker, newPoker, normalizePoker, pokerTick } from './poker.ts';
+import { QUIZ_MIN_PLAYERS, finishQuiz, newQuiz, normalizeQuiz, pickCell, quizSkip, quizTick } from './quiz.ts';
+import { AUTO_ANSWERS, CUSTOM_PROMPTS, FINAL_PROMPTS, PROMPTS } from './prompts.ts';
+import type { DuelResult, FinalResult, GameMode, GameState, Prompt, Room, RoundData } from './types.ts';
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 10;
@@ -599,4 +599,36 @@ export function endQuiz(room: Room): Updates | null {
 /** Firebase не принимает undefined — убираем. */
 function clean<T>(x: T): T {
   return JSON.parse(JSON.stringify(x));
+}
+
+// ——— Возврат игрока после вылета ———
+
+/** Кого можно «забрать» себе: игроки, которые сейчас не в сети. */
+export function reclaimable(room: Room, now: number): string[] {
+  return playerIds(room).filter((uid) => presenceOf(room, uid, now) !== 'online');
+}
+
+/**
+ * Обработать запросы «Это я — вернуться»: переписать всё, что было у старого uid (очки, место за столом,
+ * ответы, карты), на новый. uid — длинные случайные строки, поэтому достаточно заменить их в данных комнаты.
+ */
+export function applyReclaims(room: Room, now: number): Updates | null {
+  const reqs = Object.entries(room.reclaim ?? {});
+  if (!reqs.length) return null;
+  const u: Updates = {};
+  let data: Record<string, unknown> = { ...room };
+  delete data.reclaim;
+  delete data.host;
+  for (const [to, req] of reqs) {
+    u[`reclaim/${to}`] = null;
+    const from = req?.from;
+    if (!from || from === to || !room.players?.[from] || room.players?.[to] || !reclaimable(room, now).includes(from)) continue;
+    const presence = { ...(data.presence as Record<string, unknown> | undefined) };
+    delete presence[from];
+    data = JSON.parse(JSON.stringify({ ...data, presence }).split(from).join(to));
+  }
+  for (const [key, value] of Object.entries(data)) {
+    if (JSON.stringify(value) !== JSON.stringify((room as unknown as Record<string, unknown>)[key])) u[key] = value ?? null;
+  }
+  return u;
 }

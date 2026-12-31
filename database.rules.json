@@ -63,13 +63,27 @@
             "type": {
               ".validate": "newData.isString() && newData.val().matches(/^(pick|answer|bet)$/)"
             },
-            "seq": { ".validate": "newData.isNumber()" },
-            "t": { ".validate": "newData.isNumber()" },
-            "q": { ".validate": "newData.isNumber()" },
-            "c": { ".validate": "newData.isNumber()" },
-            "bet": { ".validate": "newData.isNumber()" },
-            "at": { ".validate": "newData.isNumber()" },
-            "$other": { ".validate": false }
+            "seq": {
+              ".validate": "newData.isNumber()"
+            },
+            "t": {
+              ".validate": "newData.isNumber()"
+            },
+            "q": {
+              ".validate": "newData.isNumber()"
+            },
+            "c": {
+              ".validate": "newData.isNumber()"
+            },
+            "bet": {
+              ".validate": "newData.isNumber()"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "pokerAct": {
@@ -84,6 +98,18 @@
             },
             "to": {
               ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "reclaim": {
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid && data.parent().parent().child('players').child(auth.uid).val() == null",
+            ".validate": "newData.hasChildren(['from'])",
+            "from": {
+              ".validate": "newData.isString() && newData.val().length <= 128 && newData.parent().parent().parent().child('players').child(newData.val()).exists()"
             },
             "$other": {
               ".validate": false

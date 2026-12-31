@@ -395,6 +395,9 @@ textarea {
   height: 100dvh;
   overflow: hidden;
   font-size: clamp(16px, 1.25vw, 28px);
+  /* Поля от краёв: браузер телевизора рисует свою панель поверх страницы сверху,
+     а многие ТВ обрезают края картинки (overscan). */
+  padding: clamp(36px, 7vh, 90px) clamp(12px, 2.5vw, 56px) clamp(8px, 2vh, 28px);
 }
 .tv > .phase,
 .tv > .lobby {
@@ -1023,4 +1026,16 @@ textarea {
   border: var(--border-w) solid var(--card-border);
   border-radius: 8px;
   padding: 1px 6px;
+}
+
+.reclaim-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.reclaim-list .btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-start;
 }

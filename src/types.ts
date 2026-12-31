@@ -96,6 +96,8 @@ export interface Room {
   quiz?: QuizState;
   /** Викторина: ходы игроков, quizAct[uid]. */
   quizAct?: Record<string, QuizAct>;
+  /** Вернуться в игру с нового входа: reclaim[новый uid] = { from: старый uid }. ТВ переносит всё и стирает запрос. */
+  reclaim?: Record<string, { from: string }>;
   /** Выбранный пакет вопросов викторины. */
   quizPack?: string;
   /** Индексы уже сыгранных заданий, чтобы не повторяться. */
