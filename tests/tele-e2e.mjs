@@ -77,6 +77,10 @@ async function scribble(page, seed) {
     }
     await page.mouse.up();
   }
+  // Заливка: ведро, жёлтый цвет, тап в центр первого круга.
+  await page.getByRole('button', { name: 'Заливка' }).click();
+  await colors.nth(4).click();
+  await page.mouse.click(box.x + box.width * (0.25 - 0.06), box.y + box.height * (0.3 + 0.15 * (seed % 3)) - box.width * 0.04);
 }
 
 let writes = 0;

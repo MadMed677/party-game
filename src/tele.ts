@@ -267,6 +267,8 @@ export function likesByPlayer(t: TeleState, book: TeleBook | undefined, likes: R
 
 export const PALETTE = ['#1d1d1f', '#e53935', '#1e88e5', '#43a047', '#fdd835', '#fb8c00', '#8e24aa', '#6d4c41', '#f4a9c4', '#ffffff'];
 export const BRUSHES = [7, 16, 40];
+/** «Кисть» с этим номером — заливка: штрих из одной точки, откуда льётся краска. */
+export const FILL = 9;
 
 export interface Stroke {
   color: number;

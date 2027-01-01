@@ -5,7 +5,7 @@ import { db, errorText, serverNow } from '../firebase';
 import { useNow } from '../hooks';
 import { playerIds, vipId } from '../game';
 import {
-  BRUSHES, MAX_DRAW, MAX_TEXT, PALETTE, chainOf, decodeDrawing, encodeDrawing, itemOf, kindOf, likeCounts, likeKey, likesByPlayer,
+  BRUSHES, FILL, MAX_DRAW, MAX_TEXT, PALETTE, chainOf, decodeDrawing, encodeDrawing, itemOf, kindOf, likeCounts, likeKey, likesByPlayer,
   normalizeTele, randomPrompt, readyWaiting, topItems, type Stroke, type TeleItem, type TeleState,
 } from '../tele';
 import { Avatar, PlayerChip } from '../components';
@@ -31,8 +31,94 @@ function pathOf(pts: number[]): string {
   return d;
 }
 
+// ——— Отрисовка на холсте (нужна для заливки) ———
+
+const rgbOf = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+
+function paintStroke(g: CanvasRenderingContext2D, s: Stroke) {
+  g.strokeStyle = PALETTE[s.color] ?? '#000';
+  g.lineWidth = BRUSHES[s.size] ?? 10;
+  g.beginPath();
+  g.moveTo(s.pts[0], s.pts[1]);
+  if (s.pts.length === 2) g.lineTo(s.pts[0] + 0.1, s.pts[1]);
+  for (let i = 2; i + 1 < s.pts.length; i += 2) g.lineTo(s.pts[i], s.pts[i + 1]);
+  g.stroke();
+}
+
+/** Заливка области вокруг точки (x, y в координатах 0..1000) цветом hex. */
+function floodFill(g: CanvasRenderingContext2D, x0: number, y0: number, hex: string) {
+  const W = g.canvas.width;
+  const H = g.canvas.height;
+  const px = Math.min(W - 1, Math.max(0, Math.round((x0 / 1000) * W)));
+  const py = Math.min(H - 1, Math.max(0, Math.round((y0 / 1000) * H)));
+  const img = g.getImageData(0, 0, W, H);
+  const d = img.data;
+  const start = (py * W + px) * 4;
+  const [tr, tg, tb] = [d[start], d[start + 1], d[start + 2]];
+  const [fr, fg, fb] = rgbOf(hex);
+  if (Math.abs(tr - fr) + Math.abs(tg - fg) + Math.abs(tb - fb) < 30) return;
+  // Похожие цвета тоже заливаем — иначе на сглаженных краях линий останется светлая каёмка.
+  const like = (i: number) => Math.abs(d[i] - tr) + Math.abs(d[i + 1] - tg) + Math.abs(d[i + 2] - tb) <= 120;
+  const seen = new Uint8Array(W * H);
+  const stack = [py * W + px];
+  const filled: number[] = [];
+  while (stack.length) {
+    const p = stack.pop()!;
+    if (seen[p]) continue;
+    seen[p] = 1;
+    if (!like(p * 4)) continue;
+    filled.push(p);
+    const x = p % W;
+    if (x > 0) stack.push(p - 1);
+    if (x < W - 1) stack.push(p + 1);
+    if (p >= W) stack.push(p - W);
+    if (p < W * (H - 1)) stack.push(p + W);
+  }
+  for (const p of filled) {
+    const i = p * 4;
+    d[i] = fr;
+    d[i + 1] = fg;
+    d[i + 2] = fb;
+    d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+}
+
+/** Рисует всю картинку на холст шириной w пикселей. */
+function renderDrawing(c: HTMLCanvasElement, strokes: Stroke[], w: number) {
+  if (c.width !== w) {
+    c.width = w;
+    c.height = w;
+  }
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.setTransform(w / 1000, 0, 0, w / 1000, 0, 0);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, 1000, 1000);
+  for (const s of strokes) {
+    if (s.size === FILL) floodFill(g, s.pts[0], s.pts[1], PALETTE[s.color] ?? '#000');
+    else paintStroke(g, s);
+  }
+  return g;
+}
+
+function CanvasDrawing({ strokes }: { strokes: Stroke[] }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (ref.current) renderDrawing(ref.current, strokes, 600);
+  }, [strokes]);
+  return <canvas ref={ref} className="drawing-canvas" />;
+}
+
 export function Drawing({ data, className = '' }: { data?: string; className?: string }) {
   const strokes = useMemo(() => decodeDrawing(data), [data]);
+  if (strokes.some((s) => s.size === FILL))
+    return (
+      <div className={`drawing ${className}`}>
+        <CanvasDrawing strokes={strokes} />
+      </div>
+    );
   return (
     <div className={`drawing ${className}`}>
       <svg viewBox="0 0 1000 1000">
@@ -60,40 +146,34 @@ function DrawPad({ strokes, setStrokes }: { strokes: Stroke[]; setStrokes: (s: S
   const current = useRef<Stroke | null>(null);
   const [color, setColor] = useState(0);
   const [size, setSize] = useState(1);
+  const [fill, setFill] = useState(false);
+
+  /** Ширина холста в пикселях: по экрану, но не больше 900 — чтобы заливка считалась быстро. */
+  function width() {
+    const c = canvas.current;
+    return c ? Math.min(900, Math.round(c.clientWidth * (window.devicePixelRatio || 1))) : 0;
+  }
 
   function ctx2d() {
     const c = canvas.current;
     if (!c) return null;
-    const dpr = window.devicePixelRatio || 1;
-    const w = Math.round(c.clientWidth * dpr);
+    const w = width();
     if (c.width !== w) {
       c.width = w;
       c.height = w;
     }
-    const g = c.getContext('2d')!;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
     g.setTransform(w / 1000, 0, 0, w / 1000, 0, 0);
     g.lineCap = 'round';
     g.lineJoin = 'round';
     return g;
   }
 
-  function paint(g: CanvasRenderingContext2D, s: Stroke) {
-    g.strokeStyle = PALETTE[s.color];
-    g.lineWidth = BRUSHES[s.size];
-    g.beginPath();
-    g.moveTo(s.pts[0], s.pts[1]);
-    if (s.pts.length === 2) g.lineTo(s.pts[0] + 0.1, s.pts[1]);
-    for (let i = 2; i + 1 < s.pts.length; i += 2) g.lineTo(s.pts[i], s.pts[i + 1]);
-    g.stroke();
-  }
-
   function redraw() {
-    const g = ctx2d();
-    if (!g) return;
-    g.fillStyle = '#fff';
-    g.fillRect(0, 0, 1000, 1000);
-    for (const s of strokes) paint(g, s);
-    if (current.current) paint(g, current.current);
+    const c = canvas.current;
+    if (!c) return;
+    const g = renderDrawing(c, strokes, width());
+    if (current.current) paintStroke(g, current.current);
   }
 
   useEffect(() => {
@@ -110,6 +190,10 @@ function DrawPad({ strokes, setStrokes }: { strokes: Stroke[]; setStrokes: (s: S
 
   function down(e: React.PointerEvent) {
     e.preventDefault();
+    if (fill) {
+      setStrokes([...strokes, { color, size: FILL, pts: point(e) }]);
+      return;
+    }
     canvas.current?.setPointerCapture(e.pointerId);
     current.current = { color, size, pts: point(e) };
     redraw();
@@ -156,10 +240,22 @@ function DrawPad({ strokes, setStrokes }: { strokes: Stroke[]; setStrokes: (s: S
       </div>
       <div className="drawpad-tools">
         {BRUSHES.map((b, i) => (
-          <button key={b} type="button" className={`drawpad-brush${i === size ? ' selected' : ''}`} onClick={() => setSize(i)} aria-label={`Кисть ${i + 1}`}>
+          <button
+            key={b}
+            type="button"
+            className={`drawpad-brush${!fill && i === size ? ' selected' : ''}`}
+            onClick={() => {
+              setSize(i);
+              setFill(false);
+            }}
+            aria-label={`Кисть ${i + 1}`}
+          >
             <span style={{ width: 6 + i * 8, height: 6 + i * 8, background: PALETTE[color] === '#ffffff' ? '#ccc' : PALETTE[color] }} />
           </button>
         ))}
+        <button type="button" className={`drawpad-brush drawpad-fill${fill ? ' selected' : ''}`} onClick={() => setFill(true)} aria-label="Заливка">
+          🪣
+        </button>
         <span className="spacer" />
         <button type="button" className="btn small" disabled={!strokes.length} onClick={() => setStrokes(strokes.slice(0, -1))}>
           ↩︎ Назад
