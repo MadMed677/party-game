@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ref, set } from 'firebase/database';
 import { db, errorText, serverNow } from '../firebase';
 import { dealerSays, type VoiceEvent } from '../voice';
@@ -15,6 +15,7 @@ import {
   rebuyOpen,
   HAND_NAMES,
   bestHand,
+  equity,
   readyNeeded,
   isRed,
   normalizePoker,
@@ -176,10 +177,105 @@ function usePokerSounds(p: PokerState | null) {
   }, [left]);
 }
 
+// ——— Летающие фишки ———
+
+interface Flight {
+  id: number;
+  from: [number, number];
+  to: [number, number];
+  amount: number;
+  delay: number;
+}
+
+/** Фишки летят от игрока в банк, когда он ставит, и из банка к победителю. Координаты — проценты стола. */
+function useChipFlights(p: PokerState, pos: Record<string, [number, number]>, potAt: () => [number, number]) {
+  const [flights, setFlights] = useState<Flight[]>([]);
+  const prev = useRef<{ hand: number; totals: Record<string, number>; result: boolean } | null>(null);
+  const nextId = useRef(1);
+  useEffect(() => {
+    const totals = Object.fromEntries(p.order.map((u) => [u, p.seats[u]?.total ?? 0]));
+    const was = prev.current;
+    prev.current = { hand: p.hand, totals, result: !!p.result };
+    if (!was) return;
+    const add: Flight[] = [];
+    const pot = potAt();
+    if (was.hand === p.hand) {
+      for (const u of p.order) {
+        const diff = (totals[u] ?? 0) - (was.totals[u] ?? 0);
+        if (diff > 0 && pos[u]) add.push({ id: nextId.current++, from: pos[u], to: pot, amount: diff, delay: 0 });
+      }
+    }
+    if (p.result && !was.result) {
+      for (const w of p.result.wins) if (pos[w.uid] && w.amount > 0) add.push({ id: nextId.current++, from: pot, to: pos[w.uid], amount: w.amount, delay: 700 });
+    }
+    if (!add.length) return;
+    setFlights((f) => [...f, ...add]);
+    add.forEach((f) => setTimeout(() => sfx.chips(f.delay ? 6 : 3), f.delay));
+  }, [p, pos, potAt]);
+  const done = (id: number) => setFlights((f) => f.filter((x) => x.id !== id));
+  return { flights, done };
+}
+
+function ChipFlight({ f, onDone }: { f: Flight; onDone: (id: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !el.animate) return onDone(f.id);
+    const a = el.animate(
+      [
+        { left: `${f.from[0]}%`, top: `${f.from[1]}%`, opacity: 0 },
+        { opacity: 1, offset: 0.1 },
+        { opacity: 1, offset: 0.85 },
+        { left: `${f.to[0]}%`, top: `${f.to[1]}%`, opacity: 0 },
+      ],
+      { duration: 900, delay: f.delay, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'both' },
+    );
+    a.onfinish = () => onDone(f.id);
+    return () => a.cancel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div ref={ref} className="chip-fly">
+      <span className="chip-stack">
+        <i />
+        <i />
+        <i />
+      </span>
+      <b>{fmt(f.amount)}</b>
+    </div>
+  );
+}
+
 function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () => void }) {
   const { now, speed, nextLevel, rebuyLeft } = useClock(room, p);
   const seats = p.order.filter((u) => room.players?.[u]);
   const n = seats.length;
+  const seatPos = (i: number): [number, number] => {
+    const angle = Math.PI / 2 + (2 * Math.PI * i) / n;
+    return [50 + 47 * Math.cos(angle), 50 + 48 * Math.sin(angle)];
+  };
+  const posKey = seats.join(',');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pos = useMemo(() => Object.fromEntries(seats.map((u, i) => [u, seatPos(i)])) as Record<string, [number, number]>, [posKey]);
+  const feltRef = useRef<HTMLDivElement>(null);
+  const potRef = useRef<HTMLDivElement>(null);
+  const potAt = useMemo(
+    () => (): [number, number] => {
+      const f = feltRef.current?.getBoundingClientRect();
+      const b = potRef.current?.getBoundingClientRect();
+      if (!f || !b || !f.width) return [50, 55];
+      return [((b.left + b.width / 2 - f.left) / f.width) * 100, ((b.top + b.height / 2 - f.top) / f.height) * 100];
+    },
+    [],
+  );
+  const { flights, done } = useChipFlights(p, pos, potAt);
+  // Шансы на победу, когда карты открыты (все в олл-ине), а стол ещё докладывается.
+  const showOdds = p.open && !p.result && p.board.length < 5;
+  const odds = useMemo(() => (showOdds ? equity(p) : {}), [showOdds, p.hand, p.board.join(','), p.order.map((u) => p.seats[u]?.cards.join('')).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const allinKey = p.open && !p.result ? `allin-${p.hand}` : '';
+  useEffect(() => {
+    if (allinKey) sfx.drum();
+  }, [allinKey]);
   const winners = new Set(p.result?.wins.map((w) => w.uid));
   const topWin = p.result?.wins[0];
   const pot = p.result ? p.result.wins.reduce((s, w) => s + w.amount, 0) : potTotal(p);
@@ -214,15 +310,20 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
         </button>
       </div>
       <div className="felt-wrap">
-        <div className={`felt${n >= 11 ? ' crowded' : n >= 8 ? ' busy' : ''}`}>
+        <div ref={feltRef} className={`felt${n >= 11 ? ' crowded' : n >= 8 ? ' busy' : ''}`}>
           <div className="felt-center">
             <Board p={p} flip best={p.result?.wins[0]?.best.length ? p.result.wins[0].best : undefined} />
+            {allinKey && (
+              <div key={allinKey} className="street-banner allin-banner">
+                🔥 Олл-ин!
+              </div>
+            )}
             {!p.result && STREET_NAMES[p.street] && (
               <div key={`${p.hand}:${p.street}`} className="street-banner">
                 {STREET_NAMES[p.street]}
               </div>
             )}
-            <div className="pot">
+            <div ref={potRef} className="pot">
               Банк <b>{fmt(pot)}</b>
             </div>
             <div key={message} className={`poker-msg${p.result ? ' big' : ''}`}>
@@ -231,9 +332,7 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
             {p.result && <ReadyCount room={room} p={p} />}
           </div>
           {seats.map((uid, i) => {
-            const angle = Math.PI / 2 + (2 * Math.PI * i) / n;
-            const x = 50 + 47 * Math.cos(angle);
-            const y = 50 + 48 * Math.sin(angle);
+            const [x, y] = seatPos(i);
             return (
               <TvSeat
                 key={uid}
@@ -243,11 +342,17 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
                 now={now}
                 speed={speed}
                 win={winners.has(uid)}
+                odds={odds[uid]}
                 top={y < 25}
                 style={{ left: `${x}%`, top: `${y}%` }}
               />
             );
           })}
+          <div className="chip-layer">
+            {flights.map((f) => (
+              <ChipFlight key={f.id} f={f} onDone={done} />
+            ))}
+          </div>
         </div>
       </div>
     </div>
@@ -265,7 +370,7 @@ function ReadyCount({ room, p }: { room: Room; p: PokerState }) {
   );
 }
 
-function TvSeat({ room, p, uid, now, speed, win, top, style }: { room: Room; p: PokerState; uid: string; now: number; speed: number; win: boolean; top: boolean; style: React.CSSProperties }) {
+function TvSeat({ room, p, uid, now, speed, win, odds, top, style }: { room: Room; p: PokerState; uid: string; now: number; speed: number; win: boolean; odds?: number; top: boolean; style: React.CSSProperties }) {
   const s = p.seats[uid];
   const player = room.players?.[uid];
   const turn = p.toAct === uid;
@@ -291,7 +396,7 @@ function TvSeat({ room, p, uid, now, speed, win, top, style }: { room: Room; p: 
         {turn && <span className="seat-think">💭 думает…</span>}
         <Character c={characterOf(player, uid)} className="seat-person" />
         {s.inHand && (
-          <div className="seat-cards">
+          <div className={`seat-cards${shown ? ' open' : ''}`}>
             {shown ? s.cards.map((c) => <PlayingCard key={c} card={c} size="sm" hl={!!best?.includes(c)} />) : s.folded ? null : <><PlayingCard back size="sm" /><PlayingCard back size="sm" /></>}
           </div>
         )}
@@ -300,7 +405,13 @@ function TvSeat({ room, p, uid, now, speed, win, top, style }: { room: Room; p: 
         <span className="seat-avatar">{player?.avatar ?? '❔'}</span>
         <div className="seat-info">
           <span className="seat-name">{player?.name}</span>
-          <span className="seat-stack">{fmt(s.stack)}</span>
+          {odds !== undefined ? (
+            <span key={Math.round(odds * 100)} className={`seat-odds${odds >= 0.5 ? ' lead' : ''}`} title="Шансы на победу">
+              {Math.round(odds * 100)}%
+            </span>
+          ) : (
+            <span className="seat-stack">{fmt(s.stack)}</span>
+          )}
         </div>
         {p.dealer === uid && s.inHand && <span className="dealer">D</span>}
         {s.rebuys > 0 && <span className="rebuys" title="Ребаи">×{s.rebuys + 1}</span>}

@@ -1,6 +1,7 @@
 // Демо-экраны с выдуманными данными — для выбора и проверки оформления без настоящей игры.
 // Адреса: #/demo/poker, #/demo/poker-result, #/demo/phone-poker, #/demo/lobby, #/demo/answer, #/demo/duel, #/demo/scores, #/demo/end, #/demo/phone-vote, #/demo/phone-answer, #/demo/phone-scores
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { CHARACTERS, Character } from '../characters';
 import { serverNow } from '../firebase';
 import { Avatar, Timer } from '../components';
 import { AnswerPhase, DuelView, End, Lobby, Scores, TvFooter } from './Tv';
@@ -86,6 +87,33 @@ function pokerFixture(showdown: boolean): PokerState {
   return p;
 }
 
+/** Живой стол: на флопе все по очереди идут ва-банк, стол докладывается, банк уезжает к победителю. */
+function useAllinDemo(enabled: boolean): PokerState | undefined {
+  const [p, setP] = useState<PokerState | undefined>(() => (enabled ? pokerFixture(false) : undefined));
+  useEffect(() => {
+    if (!enabled) return;
+    const ids = P.map(([u]) => u);
+    const id = setInterval(() => {
+      setP((cur) => {
+        if (!cur) return cur;
+        const now = serverNow();
+        const ctx: TickContext = { now, speed: 1, players: ids, active: ids, online: ids, acts: {} };
+        const next = structuredClone(cur);
+        if (next.toAct) {
+          const s = next.seats[next.toAct];
+          const type = next.currentBet > s.bet + s.stack || next.currentBet === 0 || ids.indexOf(next.toAct) % 3 !== 2 ? 'raise' : 'fold';
+          applyAction(next, next.toAct, type === 'raise' ? { type: 'raise', to: s.bet + s.stack } : { type: 'fold' }, ctx);
+          return next;
+        }
+        if (next.result) return cur;
+        return pokerTick(next, ctx).state ?? cur;
+      });
+    }, 1300);
+    return () => clearInterval(id);
+  }, [enabled]);
+  return p;
+}
+
 function PhoneFrame({ room, uid, children }: { room: Room; uid: string; children: React.ReactNode }) {
   const me = room.players![uid];
   return (
@@ -104,13 +132,26 @@ function PhoneFrame({ room, uid, children }: { room: Room; uid: string; children
 
 export default function Demo({ screen }: { screen: string }) {
   const [deadline] = useState(() => serverNow() + 47_500);
-  const [poker] = useState(() => (screen.includes('poker') ? pokerFixture(screen.endsWith('poker-result')) : undefined));
+  const [fixed] = useState(() => (screen.includes('poker') && screen !== 'poker-allin' ? pokerFixture(screen.endsWith('poker-result')) : undefined));
+  const live = useAllinDemo(screen === 'poker-allin');
+  const poker = live ?? fixed;
   const room = fixture(screen, deadline);
   const noop = () => {};
   if (poker) {
     room.poker = poker;
     room.state = { ...room.state, phase: 'poker', deadline: poker.deadline };
   }
+  if (screen === 'bodies')
+    return (
+      <div className="screen" style={{ display: 'flex', flexWrap: 'wrap', gap: 16, padding: 16 }}>
+        {CHARACTERS.map((c) => (
+          <div key={c.id} style={{ width: 150, textAlign: 'center' }}>
+            <Character c={c} />
+            <small>{c.title}</small>
+          </div>
+        ))}
+      </div>
+    );
   switch (screen) {
     case 'phone-poker-result':
       return (

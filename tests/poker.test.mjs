@@ -13,6 +13,7 @@ import {
   LEVEL_MS,
   REBUY_LEVELS,
   showdown,
+  equity,
 } from '../src/poker.ts';
 
 const h = (s) => s.split(' ');
@@ -293,4 +294,37 @@ test('ход всегда по кругу: новая улица начинае�
     assert.equal(seen[i], p.order[(prev + 1) % p.order.length], `ход ${i}: ${seen.join(',')} / места: ${p.order.join(',')}`);
   }
   assert.ok(seen.length >= 8);
+});
+
+test('олл-ин: сначала пауза с открытыми картами и шансами, потом докладка', () => {
+  const ids = ['a', 'b'];
+  let now = 1e6;
+  const ctx = () => ({ now, speed: 1, players: ids, active: ids, online: ids, acts: {} });
+  let p = pokerTick(newPoker(ids, now), ctx()).state;
+  while (p.toAct) applyAction(p, p.toAct, { type: 'raise', to: p.seats[p.toAct].bet + p.seats[p.toAct].stack }, ctx());
+  assert.equal(p.street, 'preflop');
+  assert.equal(p.board.length, 0);
+  assert.equal(p.open, true);
+  const eq = equity(p);
+  assert.ok(Math.abs(eq.a + eq.b - 1) < 1e-9);
+  const lens = [];
+  for (let k = 0; k < 6 && !p.result; k++) {
+    now += 10_000;
+    p = pokerTick(p, ctx()).state ?? p;
+    lens.push(p.board.length);
+  }
+  assert.deepEqual(lens, [3, 4, 5, 5]);
+  assert.ok(p.result);
+});
+
+test('шансы: тузы против королей ~82%, на тёрне — точный перебор', () => {
+  const p = newPoker(['a', 'b'], 0);
+  Object.assign(p.seats.a, { inHand: true, folded: false, cards: ['As', 'Ad'] });
+  Object.assign(p.seats.b, { inHand: true, folded: false, cards: ['Ks', 'Kd'] });
+  p.board = [];
+  const pre = equity(p);
+  assert.ok(pre.a > 0.76 && pre.a < 0.88, String(pre.a));
+  p.board = ['2c', '7h', 'Kh', '9d'];
+  const turn = equity(p);
+  assert.equal(Math.round(turn.a * 44), 2); // только два туза спасают
 });

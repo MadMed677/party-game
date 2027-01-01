@@ -12,7 +12,7 @@ export const LEVEL_MS = 6 * 60_000;
 export const REBUY_LEVELS = 4;
 /** Ход игрока, который отошёл (💤): ждём недолго. */
 /** Пауза между улицами, когда все в олл-ине и карты докладываются сами. */
-export const RUNOUT_MS = 2_000;
+export const RUNOUT_MS = 3_500;
 /** Сколько показываем итог раздачи. */
 export const RESULT_MS = 4_000;
 export const SHOWDOWN_MS = 8_000;
@@ -442,6 +442,54 @@ function endStreet(p: PokerState, ctx: TickContext) {
   else runout(p, ctx);
 }
 
+/**
+ * Шансы на победу (0..1) у тех, кто дошёл до открытых карт: доля досок, где игрок выигрывает (ничья делится).
+ * Осталось 1–2 карты — перебираем все варианты, больше — 1500 случайных досок (точность ±2%).
+ */
+export function equity(p: PokerState, rnd = Math.random): Record<string, number> {
+  const live = contending(p);
+  const out: Record<string, number> = {};
+  if (live.length < 2 || p.board.length >= 5) return out;
+  const known = new Set([...p.board, ...live.flatMap((u) => p.seats[u].cards)]);
+  const rest: string[] = [];
+  for (const r of RANKS) for (const s of SUITS) if (!known.has(r + s)) rest.push(r + s);
+  const need = 5 - p.board.length;
+  const wins: Record<string, number> = Object.fromEntries(live.map((u) => [u, 0]));
+  let total = 0;
+  const play = (extra: string[]) => {
+    const board = [...p.board, ...extra];
+    let top: number[] | null = null;
+    let best: string[] = [];
+    for (const u of live) {
+      const sc = bestHand([...p.seats[u].cards, ...board]).score;
+      const c = top ? compareScores(sc, top) : 1;
+      if (c > 0) {
+        top = sc;
+        best = [u];
+      } else if (c === 0) best.push(u);
+    }
+    for (const u of best) wins[u] += 1 / best.length;
+    total++;
+  };
+  if (need === 1) for (const a of rest) play([a]);
+  else if (need === 2) for (let i = 0; i < rest.length; i++) for (let j = i + 1; j < rest.length; j++) play([rest[i], rest[j]]);
+  else
+    for (let k = 0; k < 1500; k++) {
+      const pick: string[] = [];
+      const used = new Set<number>();
+      while (pick.length < need) {
+        const i = Math.floor(rnd() * rest.length);
+        if (!used.has(i)) {
+          used.add(i);
+          pick.push(rest[i]);
+        }
+      }
+      play(pick);
+    }
+  for (const u of live) out[u] = wins[u] / total;
+  return out;
+}
+
 export function showdown(p: PokerState, ctx: TickContext) {
   p.street = 'showdown';
   p.toAct = '';
@@ -543,6 +591,8 @@ export function applyAction(p: PokerState, uid: string, act: Pick<PokerAct, 'typ
   if (live.length === 1) return winByFold(p, live[0], ctx);
   const next = nextActor(p, uid);
   if (next) setTurn(p, next, ctx);
+  // Все в олл-ине, а стол ещё не весь: сначала открываем карты и показываем шансы, потом докладываем.
+  else if (!p.open && p.board.length < 5 && live.filter((u) => !p.seats[u].allIn && p.seats[u].stack > 0).length <= 1) runout(p, ctx);
   else endStreet(p, ctx);
 }
 

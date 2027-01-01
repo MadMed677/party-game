@@ -876,3 +876,78 @@
     animation: none;
   }
 }
+
+/* ——— Летающие фишки ——— */
+.chip-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 30;
+}
+.chip-fly {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+}
+.chip-fly b {
+  font-family: var(--font-display);
+  background: #ffd400;
+  color: #111;
+  border: 3px solid #111;
+  border-radius: 999px;
+  padding: 1px 10px;
+  font-size: 0.9em;
+}
+.chip-stack {
+  position: relative;
+  width: 1.7em;
+  height: 1.7em;
+}
+.chip-stack i {
+  position: absolute;
+  left: 0;
+  width: 1.7em;
+  height: 1.1em;
+  border-radius: 50%;
+  border: 3px solid #111;
+  background: repeating-conic-gradient(#e53935 0 30deg, #fff 30deg 60deg);
+  box-shadow: inset 0 0 0 0.25em #e53935;
+}
+.chip-stack i:nth-child(1) { top: 0.6em; }
+.chip-stack i:nth-child(2) { top: 0.3em; }
+.chip-stack i:nth-child(3) { top: 0; }
+
+/* ——— Олл-ин: шансы ——— */
+.seat-odds {
+  align-self: flex-start;
+  font-family: var(--font-display);
+  background: #111;
+  color: #fff;
+  border-radius: 999px;
+  padding: 0 10px;
+  font-size: 1.15em;
+  line-height: 1.3;
+  animation: odds-pop 0.5s ease-out;
+}
+/* Открытые карты (олл-ин, вскрытие) поднимаются из-за плашки, чтобы их было видно целиком. */
+.seat-cards.open {
+  margin-bottom: 1.1em;
+}
+.seat-odds.lead {
+  background: #e53935;
+}
+@keyframes odds-pop {
+  0% { transform: scale(0.4); opacity: 0; }
+  70% { transform: scale(1.25); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.allin-banner {
+  color: #ff5c39;
+  font-size: 4.2em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat-odds { animation: none; }
+}
