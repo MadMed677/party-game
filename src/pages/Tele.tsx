@@ -331,7 +331,7 @@ function TvPlay({ room, t }: { room: Room; t: TeleState }) {
           const done = !!itemOf(room.teleBook, chainOf(t, uid, t.step), t.step);
           const away = room.presence?.[uid] !== true;
           return (
-            <div key={uid} className={`tele-player${done ? ' done' : ''}${away ? ' away' : ''}`}>
+            <div key={uid} className={`tele-player${done ? ' done' : ''}${away ? ' tele-away' : ''}`}>
               <Avatar player={room.players?.[uid]} />
               <span>{nameOf(room, uid)}</span>
               <b>{done ? '✅' : away ? '💤' : t.step % 2 ? '🖍' : '✏️'}</b>
