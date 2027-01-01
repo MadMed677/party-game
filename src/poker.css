@@ -236,7 +236,9 @@
 }
 /* Игрок «сидит» за столом: крупная аватарка, наполовину выходит за рамку плашки. */
 .seat-box {
-  padding-left: calc(2.4em + 14px);
+  padding-left: 16px;
+  min-width: 8em;
+  justify-content: center;
 }
 .seat-avatar {
   position: absolute;

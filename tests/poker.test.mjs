@@ -255,7 +255,7 @@ test('на вскрытии подписаны комбинации всех', (
   assert.equal(Object.keys(p.result.hands).length, 4);
 });
 
-test('один общий банк: олл-ин со стритом забирает всё, даже если вложил меньше', () => {
+test('раздельные банки: олл-ин со стритом берёт только основной банк, побочный — следующий', () => {
   let p = firstHand();
   // p1 — стрит, но вложил меньше; p2 — две пары; p3 — пара; p4 сбросил.
   p.board = ['Js', '8s', '9s', '4h', 'Ac'];
@@ -268,8 +268,28 @@ test('один общий банк: олл-ин со стритом забира
   p.seats.p3.total = 1000;
   Object.assign(p.seats.p4, { folded: true, total: 100 });
   showdown(p, ctx(1));
-  assert.deepEqual(p.result.wins.map((w) => [w.uid, w.amount, w.hand]), [['p1', 2600, 'Стрит']]);
-  assert.equal(p.seats.p1.stack, 2600);
+  // Основной: 500 × 3 + 100 от сбросившего = 1600 → p1. Побочный: 500 + 500 → p2.
+  assert.deepEqual(p.result.wins.map((w) => [w.uid, w.amount, w.hand]), [['p1', 1600, 'Стрит'], ['p2', 1000, 'Две пары']]);
+  assert.deepEqual(p.result.pots, [{ amount: 1600, winners: ['p1'] }, { amount: 1000, winners: ['p2'] }]);
+  assert.equal(p.seats.p1.stack, 1600);
+  assert.equal(p.seats.p2.stack, 1000);
+});
+
+test('раздельные банки: лишнее, что никто не уравнял, возвращается; сбросившие над всеми — в последний банк', () => {
+  let p = firstHand();
+  p.board = ['Js', '8s', '9s', '4h', 'Ac'];
+  p.seats.p1.cards = ['Qd', 'Th'];
+  p.seats.p2.cards = ['4d', 'Jd'];
+  for (const u of players) Object.assign(p.seats[u], { inHand: true, folded: false, allIn: false, bet: 0, stack: 0 });
+  p.seats.p1.total = 300;
+  p.seats.p2.total = 900;
+  Object.assign(p.seats.p3, { folded: true, total: 1200 });
+  Object.assign(p.seats.p4, { folded: true, total: 0 });
+  showdown(p, ctx(1));
+  const total = Object.values(p.seats).reduce((s, x) => s + x.stack, 0);
+  assert.equal(total, 2400);
+  assert.equal(p.seats.p1.stack, 900); // 300 × 3
+  assert.equal(p.seats.p2.stack, 1500);
 });
 
 test('ход всегда по кругу: новая улица начинается со следующего после последнего походившего', () => {

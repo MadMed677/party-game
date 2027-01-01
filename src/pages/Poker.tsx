@@ -282,7 +282,16 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
 
   let message = '';
   if (p.waiting) message = rebuyLeft > 0 ? 'Ждём игроков: нужны хотя бы двое с фишками. Можно взять ребай!' : 'Ждём игроков…';
-  else if (p.result && topWin) {
+  else if (p.result?.pots && p.result.pots.length > 1) {
+    message = p.result.pots
+      .map((pot, i) => {
+        const who = pot.winners.map((u) => room.players?.[u]?.name).join(' и ');
+        const hand = p.result!.hands[pot.winners[0]];
+        if (pot.back) return `${who}: ${fmt(pot.amount)} вернулось — никто не уравнял`;
+        return `${i === 0 ? 'Основной банк' : `${i + 1}-й банк`} ${fmt(pot.amount)} — ${who}${hand ? ` (${hand})` : ''}`;
+      })
+      .join(' · ');
+  } else if (p.result && topWin) {
     const names = p.result.wins.map((w) => room.players?.[w.uid]?.name).join(' и ');
     message = topWin.hand
       ? `${names} ${p.result.wins.length > 1 ? 'делят' : 'забирает'} ${fmt(pot)} — ${topWin.hand}!`
@@ -402,7 +411,6 @@ function TvSeat({ room, p, uid, now, speed, win, odds, top, style }: { room: Roo
         )}
       </div>
       <div className="seat-box">
-        <span className="seat-avatar">{player?.avatar ?? '❔'}</span>
         <div className="seat-info">
           <span className="seat-name">{player?.name}</span>
           {odds !== undefined ? (
