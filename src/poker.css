@@ -1095,7 +1095,7 @@
 .seat-fire {
   position: absolute;
   left: 50%;
-  bottom: 1.6em;
+  bottom: 0.9em;
   transform: translateX(-50%);
   display: flex;
   gap: 0;
@@ -1104,15 +1104,15 @@
 }
 .seat-fire i {
   font-style: normal;
-  font-size: 2.6em;
+  font-size: 2.4em;
   line-height: 1;
-  margin: 0 -0.05em;
+  margin: 0 -0.3em;
   transform-origin: 50% 100%;
   animation: fire-flicker 0.5s ease-in-out infinite alternate;
   filter: drop-shadow(0 0 6px rgba(255, 120, 0, 0.9));
 }
 .seat-fire i:nth-child(2) {
-  font-size: 3.6em;
+  font-size: 3.3em;
   animation-delay: -0.2s;
   animation-duration: 0.42s;
 }
