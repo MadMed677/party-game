@@ -243,9 +243,8 @@
   border-radius: 999px;
   background: var(--card);
   border: var(--border-w) solid var(--card-border);
-  transition: background 0.3s;
 }
-/* Без transform: на ТВ-браузерах увеличенные плашки иногда «улетали» в левый верхний угол. */
+/* Без transform и transition: на ТВ-браузерах увеличенные плашки иногда «улетали» в левый верхний угол. */
 .tele-player.done {
   background: #c9ead8;
   background: color-mix(in srgb, var(--green) 30%, transparent);
