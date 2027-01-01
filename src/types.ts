@@ -97,6 +97,8 @@ export interface Room {
   poker?: PokerState;
   /** Покер: ходы игроков, pokerAct[uid]. Ведущий применяет и стирает. */
   pokerAct?: Record<string, PokerAct>;
+  /** Покер: последняя реакция игрока (эмодзи над его местом на ТВ). */
+  pokerReact?: Record<string, { e: string; t: number }>;
   /** Викторина: состояние табло. Пишет только ТВ. */
   quiz?: QuizState;
   /** Викторина: ходы игроков, quizAct[uid]. */

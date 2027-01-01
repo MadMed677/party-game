@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ref, set } from 'firebase/database';
+import { ref, serverTimestamp, set } from 'firebase/database';
 import { db, errorText, serverNow } from '../firebase';
 import { dealerSays, type VoiceEvent } from '../voice';
 import { secondsLeft, useNow } from '../hooks';
@@ -20,12 +20,13 @@ import {
   isRed,
   normalizePoker,
   pokerStandings,
+  pokerAwards,
   potTotal,
   type ActType,
   type PokerState,
 } from '../poker';
 import { sfx } from '../sound';
-import { Avatar, PlayerChip } from '../components';
+import { PlayerChip } from '../components';
 import { Character, characterOf } from '../characters';
 import { HelpButtons } from './PokerHelp';
 import type { Room } from '../types';
@@ -216,6 +217,51 @@ function useChipFlights(p: PokerState, pos: Record<string, [number, number]>, po
   return { flights, done };
 }
 
+// ——— Реакции с телефонов ———
+
+export const REACTIONS = ['😂', '😱', '🤡', '🔥', '👏', '😭', '🤑', '🙈'];
+
+/** Новые реакции из pokerReact: каждая живёт 2,6 секунды над местом игрока. */
+function useReactions(room: Room) {
+  const [list, setList] = useState<{ id: number; uid: string; e: string; dx: number }[]>([]);
+  const seen = useRef<Record<string, number> | null>(null);
+  const nextId = useRef(1);
+  const data = room.pokerReact;
+  useEffect(() => {
+    const cur = Object.fromEntries(Object.entries(data ?? {}).map(([u, r]) => [u, r?.t ?? 0]));
+    const was = seen.current;
+    seen.current = cur;
+    if (!was) return;
+    const add = Object.entries(data ?? {})
+      .filter(([u, r]) => r?.e && REACTIONS.includes(r.e) && r.t !== was[u])
+      .map(([uid, r]) => ({ id: nextId.current++, uid, e: r.e, dx: Math.round(Math.random() * 6 - 3) }));
+    if (!add.length) return;
+    setList((l) => [...l.slice(-20), ...add]);
+    const ids = add.map((a) => a.id);
+    setTimeout(() => setList((l) => l.filter((x) => !ids.includes(x.id))), 2600);
+  }, [data]);
+  return list;
+}
+
+function ReactBar({ code, uid }: { code: string; uid: string }) {
+  const [cool, setCool] = useState(false);
+  function send(e: string) {
+    if (cool) return;
+    setCool(true);
+    setTimeout(() => setCool(false), 1200);
+    set(ref(db, `rooms/${code}/pokerReact/${uid}`), { e, t: serverTimestamp() }).catch(() => {});
+  }
+  return (
+    <div className={`react-bar${cool ? ' cool' : ''}`}>
+      {REACTIONS.map((e) => (
+        <button key={e} type="button" onClick={() => send(e)} aria-label={`Реакция ${e}`}>
+          {e}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function ChipFlight({ f, onDone }: { f: Flight; onDone: (id: number) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -269,6 +315,7 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
     [],
   );
   const { flights, done } = useChipFlights(p, pos, potAt);
+  const reactions = useReactions(room);
   // Шансы на победу, когда карты открыты (все в олл-ине), а стол ещё докладывается.
   const showOdds = p.open && !p.result && p.board.length < 5;
   const odds = useMemo(() => (showOdds ? equity(p) : {}), [showOdds, p.hand, p.board.join(','), p.order.map((u) => p.seats[u]?.cards.join('')).join()]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -361,6 +408,13 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
             {flights.map((f) => (
               <ChipFlight key={f.id} f={f} onDone={done} />
             ))}
+            {reactions.map((r) =>
+              pos[r.uid] ? (
+                <span key={r.id} className="react-fly" style={{ left: `${pos[r.uid][0] + r.dx}%`, top: `${pos[r.uid][1]}%` }}>
+                  {r.e}
+                </span>
+              ) : null,
+            )}
           </div>
         </div>
       </div>
@@ -440,7 +494,7 @@ function Standings({ room, p }: { room: Room; p: PokerState }) {
       {pokerStandings(p).map(({ uid, stack, rebuys, place }, i) => (
         <div key={uid} className="score-row" style={{ animationDelay: `${i * 0.12}s` }}>
           <span className="place">{place}</span>
-          <Avatar player={room.players?.[uid]} />
+          <Character c={characterOf(room.players?.[uid], uid)} className="standing-person" />
           <span className="score-name">{room.players?.[uid]?.name ?? '???'}</span>
           <span className="muted">{rebuys > 0 ? `ребаев: ${rebuys}` : ''}</span>
           <span className="score">{stack > 0 ? fmt(stack) : '—'}</span>
@@ -456,15 +510,40 @@ function PokerEnd({ room, p, onAgain }: { room: Room; p: PokerState; onAgain: ()
     <div className="phase end">
       <div className="round-label">Покер окончен</div>
       <div className="winner">
-        <Avatar player={room.players?.[top?.uid ?? '']} size="lg" />
+        <Character c={characterOf(room.players?.[top?.uid ?? ''], top?.uid ?? '')} className="winner-person" />
         <h1>
           {room.players?.[top?.uid ?? '']?.name ?? '???'} {p.out.length >= p.order.length - 1 ? 'забирает все фишки!' : '— больше всех фишек!'} 🃏
         </h1>
       </div>
+      <Awards room={room} p={p} />
       <Standings room={room} p={p} />
       <button className="btn primary big" onClick={onAgain}>
         В лобби 🔁
       </button>
+    </div>
+  );
+}
+
+function Awards({ room, p }: { room: Room; p: PokerState }) {
+  const awards = pokerAwards(p);
+  if (!awards.length) return null;
+  return (
+    <div className="poker-awards">
+      {awards.map((a, i) => (
+        <div key={a.title} className="award" style={{ animationDelay: `${0.4 + i * 0.5}s` }}>
+          <div className="award-emoji">{a.emoji}</div>
+          <b>{a.title}</b>
+          <div className="award-who">
+            {a.uids.map((u) => (
+              <span key={u}>
+                <Character c={characterOf(room.players?.[u], u)} className="award-person" />
+                {room.players?.[u]?.name ?? '???'}
+              </span>
+            ))}
+          </div>
+          <small>{a.why}</small>
+        </div>
+      ))}
     </div>
   );
 }
@@ -553,6 +632,7 @@ export function PokerPhone({ room, code, uid }: { room: Room; code: string; uid:
         <p className="muted">Ждём хотя бы двух игроков с фишками…</p>
       ) : null}
       {error && <p className="error">{error}</p>}
+      <ReactBar code={code} uid={uid} />
     </div>
   );
 }

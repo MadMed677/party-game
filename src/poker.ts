@@ -49,6 +49,12 @@ export interface Seat {
   acted: boolean;
   cards: string[];
   rebuys: number;
+  /** Статистика для номинаций в конце. */
+  dealt?: number;
+  folds?: number;
+  allins?: number;
+  won?: number;
+  bestPot?: number;
 }
 
 export interface HandWin {
@@ -398,6 +404,7 @@ function startHand(p: PokerState, ctx: TickContext): PokerState {
     const s = p.seats[uid];
     s.inHand = true;
     s.cards = [p.deck.pop()!, p.deck.pop()!];
+    s.dealt = (s.dealt ?? 0) + 1;
   }
   const sbUid = dealt.length === 2 ? p.dealer : nextIn(p.order, p.dealer, (u) => dealt.includes(u));
   const bbUid = nextIn(p.order, sbUid, (u) => dealt.includes(u));
@@ -539,7 +546,16 @@ export function showdown(p: PokerState, ctx: TickContext) {
       won[uid] = (won[uid] ?? 0) + share + extra;
     }
   }
-  for (const [uid, amount] of Object.entries(won)) p.seats[uid].stack += amount;
+  for (const [uid, amount] of Object.entries(won)) {
+    const s = p.seats[uid];
+    s.stack += amount;
+    // Возврат неуравненной ставки — не выигрыш.
+    const real = pots.filter((x) => !x.back && x.winners.includes(uid)).length;
+    if (real) {
+      s.won = (s.won ?? 0) + 1;
+      s.bestPot = Math.max(s.bestPot ?? 0, amount);
+    }
+  }
   for (const uid of p.order) {
     p.seats[uid].bet = 0;
     p.seats[uid].total = 0; // банк разыгран
@@ -559,7 +575,10 @@ export function showdown(p: PokerState, ctx: TickContext) {
 
 function winByFold(p: PokerState, uid: string, ctx: TickContext) {
   const amount = potTotal(p);
-  p.seats[uid].stack += amount;
+  const w = p.seats[uid];
+  w.stack += amount;
+  w.won = (w.won ?? 0) + 1;
+  w.bestPot = Math.max(w.bestPot ?? 0, amount);
   for (const u of p.order) {
     p.seats[u].bet = 0;
     p.seats[u].total = 0; // банк разыгран
@@ -577,9 +596,11 @@ export function applyAction(p: PokerState, uid: string, act: Pick<PokerAct, 'typ
   if (type === 'check' && toCall > 0) type = 'fold';
   if (type === 'call' && toCall <= 0) type = 'check';
   let text = '';
+  const wasAllIn = s.allIn;
 
   if (type === 'fold') {
     s.folded = true;
+    s.folds = (s.folds ?? 0) + 1;
     text = 'пас';
   } else if (type === 'check') {
     text = 'чек';
@@ -607,6 +628,7 @@ export function applyAction(p: PokerState, uid: string, act: Pick<PokerAct, 'typ
     }
   }
   s.acted = true;
+  if (s.allIn && !wasAllIn) s.allins = (s.allins ?? 0) + 1;
   p.last = { uid, text };
 
   const live = contending(p);
@@ -728,3 +750,40 @@ export function pokerStandings(p: PokerState): { uid: string; stack: number; reb
 export const SUIT_SYMBOL: Record<string, string> = { s: '♠', h: '♥', d: '♦', c: '♣' };
 export const RANK_LABEL: Record<string, string> = { T: '10' };
 export const isRed = (card: string) => card[1] === 'h' || card[1] === 'd';
+
+export interface PokerAward {
+  emoji: string;
+  title: string;
+  /** Подпись: за что. */
+  why: string;
+  uids: string[];
+}
+
+/** Номинации в конце покера. У каждой — лучшие по своему показателю (ничья — все). */
+export function pokerAwards(p: PokerState): PokerAward[] {
+  const ids = p.order.filter((u) => p.seats[u]);
+  const pick = (score: (u: string) => number, min: number) => {
+    const best = Math.max(...ids.map(score));
+    if (!(best >= min)) return { best: 0, uids: [] as string[] };
+    return { best, uids: ids.filter((u) => score(u) === best) };
+  };
+  const out: PokerAward[] = [];
+  const add = (emoji: string, title: string, r: { best: number; uids: string[] }, why: (n: number) => string) => {
+    if (r.uids.length && r.uids.length < ids.length) out.push({ emoji, title, why: why(r.best), uids: r.uids });
+  };
+  const s = (u: string) => p.seats[u];
+  add('💰', 'Банк вечера', pick((u) => s(u).bestPot ?? 0, 1), (n) => `самый большой выигранный банк — ${n.toLocaleString('ru-RU')}`);
+  add('🎰', 'Самый рисковый', pick((u) => s(u).allins ?? 0, 1), (n) => `олл-ин ${n} ${plural(n, 'раз', 'раза', 'раз')}`);
+  add('🍀', 'Везунчик', pick((u) => s(u).won ?? 0, 1), (n) => `выиграл(а) ${n} ${plural(n, 'раздачу', 'раздачи', 'раздач')}`);
+  add('🗿', 'Камень', pick((u) => ((s(u).dealt ?? 0) >= 3 ? (s(u).folds ?? 0) / (s(u).dealt ?? 1) : 0), 0.01), (n) => `сбрасывал(а) ${Math.round(n * 100)}% раздач`);
+  add('🔥', 'Феникс', pick((u) => s(u).rebuys, 1), (n) => `${n} ${plural(n, 'ребай', 'ребая', 'ребаев')} — и снова в игре`);
+  return out;
+}
+
+function plural(n: number, one: string, few: string, many: string): string {
+  const a = n % 10;
+  const b = n % 100;
+  if (a === 1 && b !== 11) return one;
+  if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return few;
+  return many;
+}

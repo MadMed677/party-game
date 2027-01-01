@@ -124,10 +124,21 @@ while (Date.now() - start < 240_000 && maxHand < HANDS) {
 }
 console.log('Раздач сыграно:', maxHand, 'ходов с телефонов:', actions, 'вскрытий:', showdowns);
 
+// Реакции: эмодзи с телефона вылетает над местом на ТВ.
+await phones[1].getByRole('button', { name: 'Реакция 😂' }).click();
+await phones[2].getByRole('button', { name: 'Реакция 🔥' }).click();
+const reacted = await tv.locator('.react-fly').first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+await tv.waitForTimeout(300);
+await tv.screenshot({ path: `${SHOTS}/poker-tv-react.png` });
+console.log('Реакции на ТВ:', reacted);
+
 // Досрочный конец и возврат в лобби.
 await tv.getByRole('button', { name: 'Закончить' }).click();
 await tv.getByText('Покер окончен').waitFor({ timeout: 10000 });
+const awards = await tv.locator('.award').count();
+await tv.waitForTimeout(3000);
 await tv.screenshot({ path: `${SHOTS}/poker-end.png` });
+console.log('Номинаций:', awards);
 const phoneEnd = await phones[1].getByText(/Твоё место|Ты победил/).waitFor({ timeout: 10000 }).then(() => true, () => false);
 await phones[1].screenshot({ path: `${SHOTS}/poker-phone-end.png` });
 await phones[0].getByRole('button', { name: /В лобби/ }).click();

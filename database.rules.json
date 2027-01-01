@@ -158,6 +158,21 @@
               ".validate": "newData.val() == true"
             }
           }
+        },
+        "pokerReact": {
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid && root.child('rooms').child($code).child('players').child(auth.uid).exists() && root.child('rooms').child($code).child('state/phase').val() == 'poker'",
+            ".validate": "newData.hasChildren(['e','t'])",
+            "e": {
+              ".validate": "newData.isString() && newData.val().length <= 8"
+            },
+            "t": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
         }
       }
     },

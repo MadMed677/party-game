@@ -14,6 +14,7 @@ import {
   REBUY_LEVELS,
   showdown,
   equity,
+  pokerAwards,
 } from '../src/poker.ts';
 
 const h = (s) => s.split(' ');
@@ -347,4 +348,31 @@ test('шансы: тузы против королей ~82%, на тёрне —
   p.board = ['2c', '7h', 'Kh', '9d'];
   const turn = equity(p);
   assert.equal(Math.round(turn.a * 44), 2); // только два туза спасают
+});
+
+test('номинации: считаются по статистике раздач', () => {
+  const p = newPoker(['a', 'b', 'c'], 0);
+  Object.assign(p.seats.a, { allins: 3, won: 1, bestPot: 900, dealt: 10, folds: 1 });
+  Object.assign(p.seats.b, { allins: 1, won: 4, bestPot: 2500, dealt: 10, folds: 7, rebuys: 2 });
+  Object.assign(p.seats.c, { allins: 3, won: 0, bestPot: 0, dealt: 10, folds: 2 });
+  const by = Object.fromEntries(pokerAwards(p).map((x) => [x.title, [[...x.uids].sort(), x.why]]));
+  assert.deepEqual(by['Самый рисковый'], [['a', 'c'], 'олл-ин 3 раза']);
+  assert.deepEqual(by['Банк вечера'][0], ['b']);
+  assert.deepEqual(by['Везунчик'], [['b'], 'выиграл(а) 4 раздачи']);
+  assert.deepEqual(by['Камень'], [['b'], 'сбрасывал(а) 70% раздач']);
+  assert.deepEqual(by['Феникс'], [['b'], '2 ребая — и снова в игре']);
+});
+
+test('статистика: олл-ин и пас считаются, выигрыш записывается', () => {
+  const ids = ['a', 'b'];
+  let now = 1e6;
+  const ctx = () => ({ now, speed: 1, players: ids, active: ids, online: ids, acts: {} });
+  const p = pokerTick(newPoker(ids, now), ctx()).state;
+  const first = p.toAct;
+  applyAction(p, first, { type: 'fold' }, ctx());
+  const other = ids.find((u) => u !== first);
+  assert.equal(p.seats[first].folds, 1);
+  assert.equal(p.seats[other].won, 1);
+  assert.ok(p.seats[other].bestPot > 0);
+  assert.equal(p.seats.a.dealt, 1);
 });
