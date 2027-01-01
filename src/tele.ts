@@ -32,6 +32,8 @@ export interface TeleState {
   steps: number;
   /** Текущий шаг игры. */
   step: number;
+  /** Сдвиг на каждом шаге: цепочку c на шаге s заполняет players[(c + shift[s]) % n]. Сдвиги разные — в одну цепочку дважды не попадёшь. */
+  shift?: number[];
   /** Показ: какая цепочка и сколько её элементов уже открыто (item === steps — вся цепочка целиком). */
   chain: number;
   item: number;
@@ -90,14 +92,40 @@ export function stepsFor(n: number): number {
 /** Кто заполняет шаг step цепочки c. */
 export function assignee(t: TeleState, c: number, step: number): string {
   const n = t.players.length;
-  return t.players[(c + step) % n];
+  return t.players[(c + shiftOf(t, step)) % n];
+}
+
+const shiftOf = (t: TeleState, step: number) => t.shift?.[step] ?? step;
+
+/**
+ * Случайные сдвиги: 0 на первом шаге (свою фразу пишешь сам), дальше — разные числа 1..n-1.
+ * Из нескольких вариантов берём тот, где «от кого пришло» меняется чаще всего.
+ */
+export function randomShifts(n: number, steps: number, rnd = Math.random): number[] {
+  let best: number[] = [];
+  let bestScore = -1;
+  for (let k = 0; k < 40; k++) {
+    const pool = [...Array(n - 1).keys()].map((i) => i + 1);
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const shift = [0, ...pool.slice(0, steps - 1)];
+    const diffs = shift.slice(1).map((v, i) => (((v - shift[i]) % n) + n) % n);
+    const score = new Set(diffs).size;
+    if (score > bestScore) {
+      best = shift;
+      bestScore = score;
+    }
+  }
+  return best;
 }
 
 /** Какую цепочку игрок заполняет на шаге step (-1 — не участвует). */
 export function chainOf(t: TeleState, uid: string, step: number): number {
   const n = t.players.length;
   const i = t.players.indexOf(uid);
-  return i < 0 ? -1 : (((i - step) % n) + n) % n;
+  return i < 0 ? -1 : (((i - shiftOf(t, step)) % n) + n) % n;
 }
 
 export const itemOf = (book: TeleBook | undefined, c: number, s: number): TeleItem | undefined => book?.[chainKey(c)]?.[stepKey(s)];
@@ -109,8 +137,9 @@ function stepTime(step: number): number {
   return kindOf(step) === 'draw' ? TELE_TIMES.draw : TELE_TIMES.guess;
 }
 
-export function newTele(players: string[], ctx: { now: number; speed: number }): TeleState {
-  return { stage: 'play', deadline: secs(ctx, TELE_TIMES.write), players, steps: stepsFor(players.length), step: 0, chain: 0, item: 0 };
+export function newTele(players: string[], ctx: { now: number; speed: number }, rnd = Math.random): TeleState {
+  const steps = stepsFor(players.length);
+  return { stage: 'play', deadline: secs(ctx, TELE_TIMES.write), players, steps, step: 0, chain: 0, item: 0, shift: randomShifts(players.length, steps, rnd) };
 }
 
 export function normalizeTele(raw: unknown): TeleState | null {
@@ -122,6 +151,7 @@ export function normalizeTele(raw: unknown): TeleState | null {
     players: t.players,
     steps: t.steps ?? stepsFor(t.players.length),
     step: t.step ?? 0,
+    ...(Array.isArray(t.shift) ? { shift: t.shift } : {}),
     chain: t.chain ?? 0,
     item: t.item ?? 0,
   };

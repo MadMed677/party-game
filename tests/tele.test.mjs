@@ -1,7 +1,7 @@
 // Тесты «Испорченного телефона»: node --experimental-strip-types --test tests/tele.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newTele, teleTick, teleSkip, assignee, chainOf, stepsFor, itemOf, kindOf, encodeDrawing, decodeDrawing, topItems, likeCounts, likesByPlayer, TELE_TIMES, readyWaiting } from '../src/tele.ts';
+import { newTele, teleTick, teleSkip, assignee, chainOf, stepsFor, itemOf, kindOf, encodeDrawing, decodeDrawing, topItems, likeCounts, likesByPlayer, TELE_TIMES, readyWaiting, randomShifts } from '../src/tele.ts';
 
 const apply = (book, writes) => {
   for (const [path, item] of Object.entries(writes)) {
@@ -49,8 +49,9 @@ test('полная партия: ответы всех → следующий ш
   }
   assert.equal(t.stage, 'reveal');
   assert.equal(itemOf(book, 0, 0).text, 'фраза a0');
-  assert.equal(itemOf(book, 0, 1).by, 'b');
-  assert.equal(itemOf(book, 0, 2).by, 'c');
+  assert.equal(itemOf(book, 0, 1).by, assignee(t, 0, 1));
+  assert.equal(itemOf(book, 0, 2).by, assignee(t, 0, 2));
+  assert.notEqual(assignee(t, 0, 1), 'a');
   // показ: 3 цепочки × (3 элемента + цепочка целиком)
   let ticks = 0;
   while (t.stage === 'reveal') {
@@ -156,4 +157,24 @@ test('«Дорисовать»: сданное можно забрать и пе
   book[`c${b}`].s1 = { by: 'b', draw: '' };
   r = teleTick(t, ctx({ a: { step: 1, edit: true }, c: { step: 1, edit: true } }));
   assert.equal(r.writes[`c${b}/s1`], undefined);
+});
+
+test('раздача случайная: сдвиги разные, от кого приходит — меняется', () => {
+  for (const n of [3, 5, 8, 12]) {
+    const steps = stepsFor(n);
+    const seen = new Set();
+    for (let k = 0; k < 20; k++) {
+      const sh = randomShifts(n, steps);
+      assert.equal(sh.length, steps);
+      assert.equal(sh[0], 0);
+      assert.equal(new Set(sh).size, steps);
+      assert.ok(sh.every((v) => v >= 0 && v < n));
+      seen.add(sh.join(','));
+    }
+    if (n >= 5) assert.ok(seen.size > 1, 'раздачи должны отличаться');
+  }
+  // 12 игроков: «сосед, от которого пришло» почти всегда разный
+  const sh = randomShifts(12, stepsFor(12));
+  const diffs = sh.slice(1).map((v, i) => (v - sh[i] + 12) % 12);
+  assert.ok(new Set(diffs).size >= diffs.length - 1);
 });
