@@ -228,7 +228,7 @@ function useChipFlights(p: PokerState, pos: Record<string, [number, number]>, po
 
 // ——— Реакции с телефонов ———
 
-export const REACTIONS = ['😂', '😱', '🤡', '🔥', '👏', '😭', '🤑', '🙈'];
+export const REACTIONS = ['😂', '😱', '🤡', '🔥', '👏', '😭', '💩', '🙈'];
 
 /** Новые реакции из pokerReact: каждая живёт 2,6 секунды над местом игрока. */
 function useReactions(room: Room) {
