@@ -951,3 +951,24 @@
 @media (prefers-reduced-motion: reduce) {
   .seat-odds { animation: none; }
 }
+.pp-amount {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  width: 100%;
+}
+.pp-amount input {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 1.6em;
+  border: 3px solid #111;
+  border-radius: 14px;
+  padding: 6px;
+  background: #fff;
+}
+.pp-amount .btn {
+  font-size: 1.5em;
+  min-width: 2.4em;
+}

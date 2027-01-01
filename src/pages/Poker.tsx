@@ -622,7 +622,11 @@ function Actions({ p, uid, toCall, onAct }: { p: PokerState; uid: string; toCall
   const minTo = Math.min(maxTo, p.currentBet + p.minRaise);
   const canRaise = maxTo > p.currentBet;
   const pot = potTotal(p);
-  const [to, setTo] = useState(minTo);
+  const [text, setText] = useState(String(minTo));
+  const typed = Number(text.replace(/\D/g, '')) || 0;
+  const to = Math.max(minTo, Math.min(maxTo, typed));
+  const setTo = (v: number) => setText(String(v));
+  const step = Math.max(1, p.bb);
   const [sent, setSent] = useState(false);
   const act = (t: ActType, x?: number) => {
     setSent(true);
@@ -657,7 +661,24 @@ function Actions({ p, uid, toCall, onAct }: { p: PokerState; uid: string; toCall
         <div className="pp-raise">
           {minTo < maxTo && (
             <>
-              <input type="range" min={minTo} max={maxTo} step={Math.max(1, p.sb)} value={to} onChange={(e) => setTo(Number(e.target.value))} />
+              <div className="pp-amount">
+                <button className="btn" onClick={() => setTo(Math.max(minTo, to - step))} aria-label="Меньше">
+                  −
+                </button>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={text}
+                  onChange={(e) => setText(e.target.value.replace(/\D/g, '').slice(0, 7))}
+                  onBlur={() => setTo(to)}
+                  aria-label="Сумма ставки"
+                />
+                <button className="btn" onClick={() => setTo(Math.min(maxTo, to + step))} aria-label="Больше">
+                  +
+                </button>
+              </div>
+              {typed > 0 && typed !== to && <small className="muted">{typed < to ? `Минимум ${fmt(minTo)}` : `Максимум ${fmt(maxTo)}`}</small>}
               <div className="pp-presets">
                 {presets.map((x) => (
                   <button key={x.label} className={`btn small${to === x.v ? ' selected' : ''}`} onClick={() => setTo(x.v)}>

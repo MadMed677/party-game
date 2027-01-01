@@ -1147,3 +1147,24 @@ textarea {
   overflow-x: hidden;
   overflow-y: auto;
 }
+
+/* Выделение текста и «лупа» при долгом нажатии мешают рисовать и тыкать кнопки — выключены везде, кроме полей ввода. */
+html,
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+input,
+textarea,
+[contenteditable='true'] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+canvas,
+svg,
+img {
+  -webkit-user-drag: none;
+}

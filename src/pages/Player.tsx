@@ -81,6 +81,7 @@ export default function Player({ code }: { code: string }) {
         {s.phase === 'reveal' && <PhoneReveal room={room} uid={uid} />}
         {(s.phase === 'scores' || s.phase === 'end') && <PhoneScores room={room} code={code} uid={uid} />}
         {s.phase === 'poker' && <PokerPhone room={room} code={code} uid={uid} />}
+        {s.phase === 'poker' && <BodyPicker room={room} code={code} uid={uid} />}
         {s.phase === 'tele' && <TelePhone room={room} code={code} uid={uid} />}
         {s.phase === 'quiz' && <QuizPhone key={s.game} room={room} code={code} uid={uid} />}
       </main>
@@ -558,7 +559,7 @@ export function PhoneScores({ room, code, uid }: { room: Room; code: string; uid
   );
 }
 
-/** Сменить имя, аватарку и человечка за покерным столом — в лобби, между играми. */
+/** Сменить имя, аватарку и человечка за покерным столом — в лобби и прямо во время покера. */
 function BodyPicker({ room, code, uid }: { room: Room; code: string; uid: string }) {
   const me = room.players?.[uid];
   const mine = characterOf(me, uid);
