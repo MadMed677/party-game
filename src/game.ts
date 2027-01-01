@@ -196,6 +196,7 @@ export function resetToLobby(room: Room): Updates {
     teleAct: null,
     teleLike: null,
     teleReady: null,
+    teleAlbum: null,
     control: null,
     state: { ...initialState(), game: (room.state.game ?? 1) + 1 },
   };
@@ -637,6 +638,7 @@ export function startTele(room: Room, now: number): Updates {
     teleAct: null,
     teleLike: null,
     teleReady: null,
+    teleAlbum: null,
     control: null,
     rounds: null,
     scores: null,

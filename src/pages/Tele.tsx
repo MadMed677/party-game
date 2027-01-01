@@ -85,7 +85,7 @@ function floodFill(g: CanvasRenderingContext2D, x0: number, y0: number, hex: str
 }
 
 /** Рисует всю картинку на холст шириной w пикселей. */
-function renderDrawing(c: HTMLCanvasElement, strokes: Stroke[], w: number) {
+export function renderDrawing(c: HTMLCanvasElement, strokes: Stroke[], w: number) {
   if (c.width !== w) {
     c.width = w;
     c.height = w;
@@ -434,6 +434,7 @@ function TvOver({ room, t, onAgain }: { room: Room; t: TeleState; onAgain: () =>
       ) : (
         <h1>Спасибо за игру! 🎨</h1>
       )}
+      {room.teleAlbum && <p className="muted">📸 Альбом партии сохранён — на главной странице сайта, кнопка «Альбомы».</p>}
       <button className="btn primary big" onClick={onAgain}>
         В лобби 🔁
       </button>
@@ -667,6 +668,11 @@ function PhoneOver({ room, code, uid, t }: { room: Room; code: string; uid: stri
       <h2>Игра окончена 🎨</h2>
       <p className="big-number">{mine} 😂</p>
       <p className="muted">Столько 😂 собрали твои фразы и рисунки. Смотри хиты на экране!</p>
+      {room.teleAlbum && (
+        <a className="btn big" href={`#/album/${room.teleAlbum}`} target="_blank" rel="noreferrer">
+          📸 Альбом партии
+        </a>
+      )}
       {isVip ? (
         <button className="btn primary big" onClick={() => set(ref(db, `rooms/${code}/control`), { action: 'again', by: uid })}>
           В лобби 🔁

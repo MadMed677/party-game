@@ -39,6 +39,7 @@ import {
 } from '../game';
 import { PokerTv } from './Poker';
 import { Modal } from './PokerHelp';
+import { saveAlbum } from '../album';
 import { QuizTv } from './Quiz';
 import { TeleTv } from './Tele';
 import { QUIZ_PACKS, packQuestionCount } from '../quizPacks';
@@ -73,6 +74,17 @@ export default function Tv({ code }: { code: string }) {
   const roomRef = useRef(room);
   roomRef.current = room;
   const busy = useRef(false);
+
+  // Конец «Испорченного телефона» — сохраняем альбом навсегда (в комнате он сотрётся при возврате в лобби).
+  const albumSaving = useRef(false);
+  const overNow = room?.state.phase === 'tele' && room?.tele?.stage === 'over' && !room?.teleAlbum;
+  useEffect(() => {
+    if (!isHost || !overNow || albumSaving.current || !roomRef.current || !user) return;
+    albumSaving.current = true;
+    saveAlbum(code, roomRef.current, user.uid)
+      .catch((e) => console.error('Не удалось сохранить альбом', e))
+      .finally(() => (albumSaving.current = false));
+  }, [isHost, overNow, code, user]);
 
   // После ошибки записи ждём 3 секунды, а не повторяем несколько раз в секунду.
   const retryAt = useRef(0);

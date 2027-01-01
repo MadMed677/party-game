@@ -94,6 +94,9 @@ export default function Home() {
           <li>Два раунда (во втором очки ×2) и финал: одно задание на всех и три голоса у каждого.</li>
         </ol>
       </details>
+      <button className="btn" onClick={() => go('albums')}>
+        📸 Альбомы «Испорченного телефона»
+      </button>
     </div>
   );
 }

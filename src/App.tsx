@@ -5,11 +5,15 @@ import Tv from './pages/Tv';
 import Player from './pages/Player';
 import Demo from './pages/Demo';
 import Studio from './pages/Studio';
+import { AlbumList, AlbumView } from './pages/Album';
 import { Snow } from './components';
 
 // Адреса: #/ — главная, #/tv/1234 — экран ТВ, #/1234 — телефон игрока, #/voice — студия озвучки.
-function parseHash(): { page: 'home' | 'tv' | 'play' | 'demo' | 'voice'; code: string } {
+function parseHash(): { page: 'home' | 'tv' | 'play' | 'demo' | 'voice' | 'albums' | 'album'; code: string } {
   const h = location.hash.replace(/^#\/?/, '');
+  if (h.startsWith('albums')) return { page: 'albums', code: '' };
+  const album = h.match(/^album\/([\w-]+)/);
+  if (album) return { page: 'album', code: album[1] };
   if (h.startsWith('voice')) return { page: 'voice', code: '' };
   const demo = h.match(/^demo\/([\w-]+)/);
   if (demo) return { page: 'demo', code: demo[1] };
@@ -51,6 +55,8 @@ export default function App() {
       {route.page === 'home' && <Home />}
       {route.page === 'demo' && <Demo screen={route.code} />}
       {route.page === 'voice' && <Studio />}
+      {route.page === 'albums' && <AlbumList />}
+      {route.page === 'album' && <AlbumView key={route.code} id={route.code} />}
     </>
   );
 }

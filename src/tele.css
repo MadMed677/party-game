@@ -396,3 +396,49 @@
 .drawpad-fill {
   font-size: 20px;
 }
+
+/* ——— Альбомы ——— */
+.album-page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 16px 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: flex-start;
+}
+.album-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+.album-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.album-chain {
+  width: 100%;
+}
+.album-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+.album-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.album-text {
+  background: #1d1d1b;
+  color: #fff;
+  font-weight: 700;
+  padding: 12px 14px;
+  border-radius: 14px;
+}

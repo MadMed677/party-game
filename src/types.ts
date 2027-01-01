@@ -111,6 +111,8 @@ export interface Room {
   teleLike?: Record<string, Record<string, boolean>>;
   /** «Готово» после показа цепочки: teleReady[c0][uid] = true. */
   teleReady?: Record<string, Record<string, boolean>>;
+  /** Id сохранённого альбома этой партии (albums/{id}). */
+  teleAlbum?: string;
   /** Вернуться в игру с нового входа: reclaim[новый uid] = { from: старый uid }. ТВ переносит всё и стирает запрос. */
   reclaim?: Record<string, { from: string }>;
   /** Выбранный пакет вопросов викторины. */

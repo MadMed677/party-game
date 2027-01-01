@@ -160,6 +160,29 @@ await tv.screenshot({ path: `${SHOTS}/tele-tv-over.png` });
 const hits = (await tv.getByText('Хиты вечера').count()) > 0;
 console.log('Фраз:', writes, 'рисунков:', draws, 'догадок:', guesses, 'лайков:', likes, '«Готово»:', readies, 'дорисовал:', redrawn);
 console.log('Конец игры на ТВ:', over, 'хиты:', hits);
+// Альбом: сохранён, открывается и скачивается.
+let albumOk = false;
+if (over) {
+  await tv.getByText('Альбом партии сохранён').waitFor({ timeout: 10000 }).catch(() => {});
+  const link = phones[1].getByRole('link', { name: /Альбом партии/ });
+  if (await link.waitFor({ timeout: 10000 }).then(() => true, () => false)) {
+    const href = await link.getAttribute('href');
+    const page = await phones[1].context().newPage();
+    await page.goto(`${BASE}${href}`);
+    await page.locator('.album-chain').first().waitFor({ timeout: 15000 });
+    const chains = await page.locator('.album-chain').count();
+    await page.screenshot({ path: `${SHOTS}/tele-album.png`, fullPage: false });
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Скачать альбом/ }).click()]);
+    const file = `${SHOTS}/tele-album.html`;
+    await dl.saveAs(file);
+    const html = fs.readFileSync(file, 'utf8');
+    albumOk = chains === N && (html.match(/<img src="data:image\/png/g) ?? []).length > 0;
+    await page.goto(`${BASE}#/albums`);
+    albumOk = albumOk && (await page.locator('.album-entry').first().waitFor({ timeout: 10000 }).then(() => true, () => false));
+    await page.close();
+  }
+}
+console.log('Альбом сохранён и скачивается:', albumOk);
 let back = false;
 if (over) {
   await phones[0].getByRole('button', { name: /В лобби/ }).click();
@@ -168,4 +191,4 @@ if (over) {
 console.log('Вернулись в лобби:', back);
 console.log('Ошибки в консоли:', errors.length ? errors : 'нет');
 await browser.close();
-process.exit(lobbyFits && over && hits && back && writes >= N && draws > 0 && guesses > 0 && readies >= N && redrawn && !errors.length ? 0 : 1);
+process.exit(lobbyFits && over && hits && back && writes >= N && draws > 0 && guesses > 0 && readies >= N && redrawn && albumOk && !errors.length ? 0 : 1);
