@@ -1079,3 +1079,106 @@
   width: 7em;
   height: 7em;
 }
+
+/* У кого меньше всех фишек — горит сзади. */
+.seat-fire {
+  position: absolute;
+  left: 50%;
+  bottom: 0.2em;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.seat-fire i {
+  font-style: normal;
+  font-size: 1.9em;
+  line-height: 1;
+  margin: 0 -0.22em;
+  transform-origin: 50% 100%;
+  animation: fire-flicker 0.5s ease-in-out infinite alternate;
+  filter: drop-shadow(0 0 6px rgba(255, 120, 0, 0.9));
+}
+.seat-fire i:nth-child(2) {
+  font-size: 2.5em;
+  animation-delay: -0.2s;
+  animation-duration: 0.42s;
+}
+.seat-fire i:nth-child(3) {
+  animation-delay: -0.35s;
+}
+@keyframes fire-flicker {
+  0% { transform: scale(1, 1) rotate(-6deg); opacity: 0.85; }
+  50% { transform: scale(1.12, 1.25) rotate(3deg); opacity: 1; }
+  100% { transform: scale(0.92, 1.05) rotate(7deg); opacity: 0.9; }
+}
+.seat-top:has(.seat-fire) .seat-person {
+  animation: person-hot 0.3s ease-in-out infinite alternate;
+}
+@keyframes person-hot {
+  from { transform: translateY(0) rotate(-2deg); }
+  to { transform: translateY(-5%) rotate(2deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat-fire i, .seat-top:has(.seat-fire) .seat-person { animation: none; }
+}
+
+/* Вонючий туз: зелёные волны поднимаются от карты. */
+.pcard.stink {
+  position: relative;
+  overflow: visible;
+  box-shadow: 0 0 0 3px #7bbf2a, 0 0 18px 4px rgba(140, 200, 40, 0.75);
+}
+.stink-waves {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 70%;
+  height: 0;
+  pointer-events: none;
+}
+.stink-waves s {
+  position: absolute;
+  bottom: 0;
+  width: 30%;
+  height: calc(var(--w) * 0.75);
+  animation: stink-rise 1.8s ease-out infinite;
+  opacity: 0;
+}
+.stink-waves svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.stink-waves path {
+  fill: none;
+  stroke: #8fd32f;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px rgba(120, 190, 30, 0.9));
+}
+.stink-waves s:nth-child(1) { left: 5%; animation-delay: 0s; }
+.stink-waves s:nth-child(2) { left: 38%; animation-delay: 0.6s; }
+.stink-waves s:nth-child(3) { left: 70%; animation-delay: 1.2s; }
+@keyframes stink-rise {
+  0% { transform: translateY(20%) scale(0.7); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translateY(-90%) translateX(15%) scale(1.15); opacity: 0; }
+}
+.stinky {
+  position: relative;
+  z-index: 6;
+  font-family: var(--font-display);
+  font-size: 1.6em;
+  color: #9be15d;
+  text-shadow: 3px 3px 0 #111;
+  animation: stinky-wobble 1.2s ease-in-out infinite;
+}
+@keyframes stinky-wobble {
+  0%, 100% { transform: rotate(-3deg) scale(1); }
+  50% { transform: rotate(3deg) scale(1.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stink-waves s, .stinky { animation: none; opacity: 1; }
+}

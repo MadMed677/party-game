@@ -36,13 +36,22 @@ import type { Room } from '../types';
 export function PlayingCard({ card, back, size = 'md', dim, hl, flip }: { card?: string; back?: boolean; size?: 'xs' | 'sm' | 'md' | 'lg'; dim?: boolean; hl?: boolean; flip?: number }) {
   if (back || !card) return <span className={`pcard back ${size}`} />;
   const rank = RANK_LABEL[card[0]] ?? card[0];
+  // Туз в выигрышной комбинации — вонючий.
+  const stink = hl && card[0] === 'A';
   return (
     <span
-      className={`pcard ${size}${isRed(card) ? ' red' : ''}${dim ? ' dim' : ''}${hl ? ' hl' : ''}${flip !== undefined ? ' flip' : ''}`}
+      className={`pcard ${size}${isRed(card) ? ' red' : ''}${dim ? ' dim' : ''}${hl ? ' hl' : ''}${stink ? ' stink' : ''}${flip !== undefined ? ' flip' : ''}`}
       style={flip ? { animationDelay: `${flip}s` } : undefined}
     >
       <b>{rank}</b>
       <i>{SUIT_SYMBOL[card[1]]}</i>
+      {stink && (
+        <span className="stink-waves" aria-hidden="true">
+          <s><svg viewBox="0 0 12 40"><path d="M6 40 Q0 35 6 30 T6 20 T6 10 T6 0" /></svg></s>
+          <s><svg viewBox="0 0 12 40"><path d="M6 40 Q0 35 6 30 T6 20 T6 10 T6 0" /></svg></s>
+          <s><svg viewBox="0 0 12 40"><path d="M6 40 Q0 35 6 30 T6 20 T6 10 T6 0" /></svg></s>
+        </span>
+      )}
     </span>
   );
 }
@@ -316,6 +325,11 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
   );
   const { flights, done } = useChipFlights(p, pos, potAt);
   const reactions = useReactions(room);
+  // У кого меньше всех фишек — у того горит 🔥 (пока за столом хотя бы двое с фишками и стеки не равны).
+  const alive = seats.filter((u) => (p.seats[u]?.stack ?? 0) + (p.seats[u]?.total ?? 0) > 0);
+  const chips = (u: string) => p.seats[u].stack + (p.result ? 0 : p.seats[u].total);
+  const low = alive.length >= 2 ? Math.min(...alive.map(chips)) : 0;
+  const burning = new Set(alive.length >= 2 && alive.some((u) => chips(u) !== low) ? alive.filter((u) => chips(u) === low) : []);
   // Шансы на победу, когда карты открыты (все в олл-ине), а стол ещё докладывается.
   const showOdds = p.open && !p.result && p.board.length < 5;
   const odds = useMemo(() => (showOdds ? equity(p) : {}), [showOdds, p.hand, p.board.join(','), p.order.map((u) => p.seats[u]?.cards.join('')).join()]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -379,6 +393,7 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
                 {STREET_NAMES[p.street]}
               </div>
             )}
+            {p.result?.wins[0]?.best.some((c) => c[0] === 'A') && <div className="stinky">🤢 Вонючий туз!</div>}
             <div ref={potRef} className="pot">
               Банк <b>{fmt(pot)}</b>
             </div>
@@ -399,6 +414,7 @@ function PokerTable({ room, p, onEnd }: { room: Room; p: PokerState; onEnd: () =
                 speed={speed}
                 win={winners.has(uid)}
                 odds={odds[uid]}
+                burning={burning.has(uid)}
                 top={y < 25}
                 style={{ left: `${x}%`, top: `${y}%` }}
               />
@@ -433,7 +449,7 @@ function ReadyCount({ room, p }: { room: Room; p: PokerState }) {
   );
 }
 
-function TvSeat({ room, p, uid, now, speed, win, odds, top, style }: { room: Room; p: PokerState; uid: string; now: number; speed: number; win: boolean; odds?: number; top: boolean; style: React.CSSProperties }) {
+function TvSeat({ room, p, uid, now, speed, win, odds, burning, top, style }: { room: Room; p: PokerState; uid: string; now: number; speed: number; win: boolean; odds?: number; burning?: boolean; top: boolean; style: React.CSSProperties }) {
   const s = p.seats[uid];
   const player = room.players?.[uid];
   const turn = p.toAct === uid;
@@ -458,6 +474,13 @@ function TvSeat({ room, p, uid, now, speed, win, odds, top, style }: { room: Roo
       <div className="seat-top">
         {turn && <span className="seat-think">💭 думает…</span>}
         <Character c={characterOf(player, uid)} className="seat-person" />
+        {burning && (
+          <span className="seat-fire" title="Меньше всех фишек — горит!" aria-label="Горит!">
+            <i>🔥</i>
+            <i>🔥</i>
+            <i>🔥</i>
+          </span>
+        )}
         {s.inHand && (
           <div className={`seat-cards${shown ? ' open' : ''}`}>
             {shown ? s.cards.map((c) => <PlayingCard key={c} card={c} size="sm" hl={!!best?.includes(c)} />) : s.folded ? null : <><PlayingCard back size="sm" /><PlayingCard back size="sm" /></>}
