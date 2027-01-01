@@ -684,7 +684,7 @@
 }
 .seat-cards {
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 .seat > .seat-cards + .seat-box,
 .seat > .seat-person + .seat-box {
@@ -977,11 +977,22 @@
 
 /* ——— Реакции ——— */
 .react-bar {
+  /* Всегда на одном месте внизу экрана: ход и кнопки ставок её не сдвигают. */
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   gap: 6px;
-  width: 100%;
-  margin-top: 10px;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  background: var(--header-bg);
+  backdrop-filter: blur(6px);
+  border-top: 3px solid #111;
+}
+.poker-phone {
+  padding-bottom: calc(80px + env(safe-area-inset-bottom));
 }
 .react-bar button {
   font-size: 1.6em;
@@ -1084,24 +1095,24 @@
 .seat-fire {
   position: absolute;
   left: 50%;
-  bottom: 0.2em;
+  bottom: 1.6em;
   transform: translateX(-50%);
   display: flex;
   gap: 0;
   pointer-events: none;
-  z-index: 2;
+  z-index: -1; /* за спиной человечка: пламя торчит по бокам и над плечами */
 }
 .seat-fire i {
   font-style: normal;
-  font-size: 1.9em;
+  font-size: 2.6em;
   line-height: 1;
-  margin: 0 -0.22em;
+  margin: 0 -0.05em;
   transform-origin: 50% 100%;
   animation: fire-flicker 0.5s ease-in-out infinite alternate;
   filter: drop-shadow(0 0 6px rgba(255, 120, 0, 0.9));
 }
 .seat-fire i:nth-child(2) {
-  font-size: 2.5em;
+  font-size: 3.6em;
   animation-delay: -0.2s;
   animation-duration: 0.42s;
 }
