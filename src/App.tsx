@@ -7,6 +7,7 @@ import Demo from './pages/Demo';
 import Studio from './pages/Studio';
 import { AlbumList, AlbumView } from './pages/Album';
 import { Snow } from './components';
+import { useAutoUpdate } from './update';
 
 // Адреса: #/ — главная, #/tv/1234 — экран ТВ, #/1234 — телефон игрока, #/voice — студия озвучки.
 function parseHash(): { page: 'home' | 'tv' | 'play' | 'demo' | 'voice' | 'albums' | 'album'; code: string } {
@@ -30,6 +31,7 @@ export function go(path: string) {
 
 export default function App() {
   const [route, setRoute] = useState(parseHash);
+  const updating = useAutoUpdate();
   useEffect(() => {
     const onHash = () => setRoute(parseHash());
     window.addEventListener('hashchange', onHash);
@@ -50,6 +52,7 @@ export default function App() {
   return (
     <>
       <Snow />
+      {updating && <div className="update-toast">✨ Есть обновление — применится само через пару секунд</div>}
       {route.page === 'tv' && <Tv key={route.code} code={route.code} />}
       {route.page === 'play' && <Player key={route.code} code={route.code} />}
       {route.page === 'home' && <Home />}

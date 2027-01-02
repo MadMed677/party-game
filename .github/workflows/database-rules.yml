@@ -76,3 +76,9 @@ jobs:
         run: |
           npm install --no-save firebase-admin@14.5.1
           node scripts/deploy-rules.mjs
+
+      - name: Announce the new version (open pages reload themselves)
+        if: steps.secret.outputs.ok == 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/publish-version.mjs

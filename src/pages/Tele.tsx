@@ -12,6 +12,7 @@ import { Avatar, PlayerChip } from '../components';
 
 const onlineOf = (room: Room) => playerIds(room).filter((u) => room.presence?.[u] === true);
 import { sfx } from '../sound';
+import { setDirty } from '../update';
 import { isVoiceOn, speak } from '../voice';
 import type { Room } from '../types';
 
@@ -494,6 +495,12 @@ function PhonePlay({ room, code, uid, t }: { room: Room; code: string; uid: stri
   const done = sent || (!!mineIn && !editing);
   const drawData = useMemo(() => encodeDrawing(strokes), [strokes]);
   const tooBig = drawData.length > MAX_DRAW;
+  // Рисунок или фраза ещё не отправлены — автообновление подождёт.
+  const unsaved = !done && (kind === 'draw' ? strokes.length > 0 : step > 0 && text.trim().length > 0);
+  useEffect(() => {
+    setDirty('tele-play', unsaved);
+    return () => setDirty('tele-play', false);
+  }, [unsaved]);
 
   async function send(auto = false) {
     if (done) return;

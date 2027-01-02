@@ -1,5 +1,6 @@
 import { unlockAudio } from '../sound';
 import { useKeepAwake } from '../wakeLock';
+import { setDirty } from '../update';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ref, remove, serverTimestamp, set, update } from 'firebase/database';
 import { db, errorText, trackPresence } from '../firebase';
@@ -325,6 +326,11 @@ export function PhoneAnswer({ room, code, uid }: { room: Room; code: string; uid
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const unsaved = !!current && text.trim().length > 0;
+  useEffect(() => {
+    setDirty('quip-answer', unsaved);
+    return () => setDirty('quip-answer', false);
+  }, [unsaved]);
 
   if (!rd) return null;
   if (mine.length === 0)
