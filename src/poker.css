@@ -1193,3 +1193,40 @@
 @media (prefers-reduced-motion: reduce) {
   .stink-waves s, .stinky { animation: none; opacity: 1; }
 }
+
+/* Твой ход / пора нажать «Готов»: вспышка по краям экрана, повторяется. */
+.turn-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  box-shadow: inset 0 0 0 10px #ffd400, inset 0 0 60px 20px rgba(255, 212, 0, 0.6);
+  animation: turn-flash 8s ease-out infinite;
+}
+.turn-flash.ready {
+  box-shadow: inset 0 0 0 8px #3ddc97, inset 0 0 50px 16px rgba(61, 220, 151, 0.5);
+  animation-duration: 15s;
+  animation-delay: 2.5s;
+  opacity: 0;
+}
+@keyframes turn-flash {
+  0% { opacity: 0; }
+  3% { opacity: 1; }
+  8% { opacity: 0.3; }
+  12% { opacity: 1; }
+  30%, 100% { opacity: 0; }
+}
+.awake-badge {
+  font-size: 1.1em;
+  white-space: nowrap;
+}
+.awake-badge small {
+  font-size: 0.75em;
+  color: var(--muted);
+}
+.awake-none small {
+  color: var(--red);
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn-flash { animation: none; opacity: 0.6; }
+}

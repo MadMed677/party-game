@@ -1,4 +1,5 @@
 import { unlockAudio } from '../sound';
+import { useKeepAwake } from '../wakeLock';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ref, remove, serverTimestamp, set, update } from 'firebase/database';
 import { db, errorText, trackPresence } from '../firebase';
@@ -38,6 +39,7 @@ const BODY_KEY = 'party-body';
 export default function Player({ code }: { code: string }) {
   const { user, error: authError } = useUser();
   const { room, error: roomError } = useRoom(code, !!user);
+  useKeepAwake(true);
   const uid = user?.uid ?? '';
   const me = room?.players?.[uid];
   const joined = !!me;

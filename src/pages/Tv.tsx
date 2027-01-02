@@ -40,6 +40,7 @@ import {
 import { PokerTv } from './Poker';
 import { Modal } from './PokerHelp';
 import { saveAlbum } from '../album';
+import { useKeepAwake, type AwakeStatus } from '../wakeLock';
 import { QuizTv } from './Quiz';
 import { TeleTv } from './Tele';
 import { QUIZ_PACKS, packQuestionCount } from '../quizPacks';
@@ -301,11 +302,29 @@ function useTvSounds(room: Room | null | undefined) {
   }, [left, s?.phase]);
 }
 
+const AWAKE_TEXT: Record<AwakeStatus, [string, string]> = {
+  lock: ['🔆', 'Экран не гаснет: браузер держит его включённым (Wake Lock)'],
+  video: ['🎞️', 'Экран держим фоновым видео: браузер ТВ не умеет Wake Lock'],
+  waiting: ['⏳', 'Нажми любую кнопку пульта/экрана, чтобы экран не гас'],
+  none: ['⚠️', 'Браузер не даёт держать экран включённым — выключи заставку в настройках ТВ'],
+};
+
+function AwakeBadge({ s }: { s: AwakeStatus }) {
+  const [icon, text] = AWAKE_TEXT[s];
+  return (
+    <span className={`awake-badge awake-${s}`} title={text}>
+      {icon}
+      {s !== 'lock' && s !== 'video' && <small> {s === 'waiting' ? 'Нажми что-нибудь, чтобы экран не гас' : 'Экран может погаснуть'}</small>}
+    </span>
+  );
+}
+
 export function TvFooter({ room, code, onSkip, onKick }: { room: Room; code: string; onSkip: () => void; onKick?: (uid: string) => void }) {
   const [players, setPlayers] = useState(false);
   const [muted, setM] = useState(isMuted());
   const [music, setMusic] = useState(isMusicOn());
   const [voice, setVoice] = useState(isVoiceOn());
+  const awake = useKeepAwake(true);
   return (
     <footer className="tv-footer">
       <Logo small />
@@ -320,6 +339,7 @@ export function TvFooter({ room, code, onSkip, onKick }: { room: Room; code: str
         </span>
       )}
       <span className="spacer" />
+      <AwakeBadge s={awake} />
       {room.state.phase !== 'lobby' && onKick && (
         <button className="btn ghost" onClick={() => setPlayers(true)} title="Убрать игрока из партии">
           👥 Игроки

@@ -581,11 +581,32 @@ export function PokerPhone({ room, code, uid }: { room: Room; code: string; uid:
   const myTurn = p?.toAct === uid;
   const [error, setError] = useState('');
 
+  // Твой ход: звук, вибрация и вспышка; пока не походил — напоминаем каждые 8 секунд.
   useEffect(() => {
     if (!myTurn) return;
-    navigator.vibrate?.([120, 60, 120]);
-    sfx.turn();
+    const ping = () => {
+      navigator.vibrate?.([200, 80, 200, 80, 300]);
+      sfx.turn();
+    };
+    ping();
+    const id = setInterval(ping, 8000);
+    return () => clearInterval(id);
   }, [myTurn, p?.seq]);
+  // Раздача кончилась, а «Готов» не нажат — напоминаем (сразу и потом каждые 15 секунд).
+  const needReady = !!p?.result && !!p.seats[uid] && !p.result.ready.includes(uid) && !p.over;
+  useEffect(() => {
+    if (!needReady) return;
+    const ping = () => {
+      navigator.vibrate?.([150, 100, 150]);
+      sfx.turn();
+    };
+    const first = setTimeout(ping, 2500);
+    const id = setInterval(ping, 15000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
+  }, [needReady, p?.hand]);
 
   if (!p) return null;
   const seat = p.seats[uid];
@@ -617,6 +638,8 @@ export function PokerPhone({ room, code, uid }: { room: Room; code: string; uid:
 
   return (
     <div className="poker-phone">
+      {myTurn && <div key={`flash-${p.seq}`} className="turn-flash" aria-hidden="true" />}
+      {needReady && <div key={`rflash-${p.hand}`} className="turn-flash ready" aria-hidden="true" />}
       <HelpButtons mine={current || undefined} />
       <div className="pp-stack">
         Фишки <b>{fmt(seat.stack)}</b>
